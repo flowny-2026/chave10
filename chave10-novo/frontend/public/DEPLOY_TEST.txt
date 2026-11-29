@@ -1,0 +1,13 @@
+DEPLOY TEST FILE
+Build Time: 2026-01-23 14:50:00Z
+Commit: 47d4256
+Status: Se voce esta vendo este arquivo, o deploy funcionou!
+
+Este arquivo foi criado para testar se Vercel esta fazendo deploy automaticamente.
+Se voce nao esta vendo isso na URL /DEPLOY_TEST.txt em chave10.tech, Vercel nao esta deployando.
+
+Problemas possiveis:
+1. Webhook do Vercel esta inativo no GitHub
+2. Branch Production nao esta configurada corretamente
+3. Vercel cache esta corrompido
+4. Projeto pode estar pausado ou desconectado
