@@ -1,0 +1,16 @@
+{
+  "buildCommand": "cd frontend && npm install && npm run build",
+  "outputDirectory": "frontend/dist",
+  "installCommand": "cd frontend && npm install",
+  "framework": "vite",
+  "version": 2,
+  "regions": ["sfo1"],
+  "env": {
+    "VITE_API_URL": "@vite_api_url"
+  },
+  "envs": {
+    "VITE_API_URL": {
+      "value": "https://chave10-api.onrender.com"
+    }
+  }
+}
