@@ -369,6 +369,7 @@ export default function AppOS() {
   }
   const [viewing, setViewing]   = useState(null);
   const [viewTab, setViewTab]   = useState('detalhes'); // 'detalhes' | 'checklist'
+  const [formTab, setFormTab]   = useState('dados'); // 'dados' | 'checklist' (apenas quando editing)
   const [toast, setToast]       = useState({ msg:'', type:'' });
   const [pagForm, setPagForm]   = useState({ os_id:null, forma:'', valor_total:0, parcelas:1, bandeira:'', taxa_maquininha:'', observacao:'', boleto_vencimento:'', boleto_recebido_em:'' });
   const [pagSaving, setPagSaving] = useState(false);
@@ -810,9 +811,9 @@ export default function AppOS() {
     <div>
       <div className="page-header">
         <div><div className="page-title">{t.oss}</div><div className="page-subtitle">{listaFiltrada.length} ordem(ns)</div></div>
-        <div style={{display:'flex',gap:8}}>
-          <button className="btn btn-outline" onClick={()=>{setRapida(RAPIDA_EMPTY);setModal('rapida');}}>⚡ OS Rápida</button>
-          <button className="btn btn-primary" onClick={openCreate}>+ {t.novaOs}</button>
+        <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center'}}>
+          <button className="btn btn-outline" onClick={()=>{setRapida(RAPIDA_EMPTY);setModal('rapida');}} style={{flexShrink:0,whiteSpace:'nowrap'}}>⚡ OS Rápida</button>
+          <button className="btn btn-primary" onClick={openCreate} style={{flexShrink:0,whiteSpace:'nowrap'}}>+ {t.novaOs}</button>
         </div>
       </div>
       <div className="search-bar">
@@ -1214,6 +1215,41 @@ export default function AppOS() {
                   <div className="form-group full"><label>Observações</label><input value={form.observacao} onChange={e=>setForm(f=>({...f,observacao:e.target.value}))} placeholder="Observações adicionais..." /></div>
                 </div>
 
+                {/* Botão para importar checklist - só aparece quando está editando */}
+                {editing && (
+                  <div style={{ marginTop: 16, marginBottom: 16, padding: '14px 16px', background: 'var(--blue-50)', borderRadius: 10, border: '1px solid var(--blue-200)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <div>
+                        <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--blue-700)', marginBottom: 2 }}>
+                          ✅ Checklist de Vistoria
+                        </div>
+                        <div style={{ fontSize: 12, color: 'var(--blue-600)' }}>
+                          Importe um modelo de checklist para esta OS
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          // Salva o formulário e abre a aba de checklist
+                          setModal(null);
+                          setTimeout(() => {
+                            openView(osList.find(o => o.id === editing));
+                            setTimeout(() => setViewTab('checklist'), 100);
+                          }, 100);
+                        }}
+                        style={{
+                          display: 'inline-flex', alignItems: 'center', gap: 6,
+                          padding: '8px 14px', borderRadius: 7, cursor: 'pointer',
+                          background: 'var(--blue-600)', color: '#fff', fontSize: 13, fontWeight: 600,
+                          border: 'none'
+                        }}
+                      >
+                        📋 Gerenciar Checklist
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 {/* Upload de fotos — disponível na criação e edição */}
                 <div style={{ marginTop: 16, marginBottom: 16, padding: '14px 16px', background: 'var(--gray-50)', borderRadius: 10, border: '1px solid var(--gray-200)' }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
@@ -1268,10 +1304,8 @@ export default function AppOS() {
         </div>
       )}
 
-      {/* Modal Ver OS - Debug v1.0 */}
+      {/* Modal Ver OS */}
       {modal==='ver' && viewing && (()=>{
-        console.log('🔍 [DEBUG] Modal Ver aberto - viewing:', viewing);
-        console.log('🔍 [DEBUG] viewTab:', viewTab);
         const pecas = viewing.pecas_itens || [];
         const totalPecas = pecas.reduce((s,p)=>s+(parseFloat(p.valor_unit)||0)*(parseFloat(p.qtd)||1),0);
         const moItensView = viewing.mo_itens || [];
