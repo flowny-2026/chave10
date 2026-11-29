@@ -811,9 +811,9 @@ export default function AppOS() {
     <div>
       <div className="page-header">
         <div><div className="page-title">{t.oss}</div><div className="page-subtitle">{listaFiltrada.length} ordem(ns)</div></div>
-        <div style={{display:'flex',gap:8,flexWrap:'nowrap',alignItems:'center',flex:'0 1 auto',paddingRight:0}}>
-          <button className="btn btn-outline" onClick={()=>{setRapida(RAPIDA_EMPTY);setModal('rapida');}} style={{flexShrink:0,whiteSpace:'nowrap'}}>OS Rapida</button>
-          <button className="btn btn-primary" onClick={openCreate} style={{flexShrink:0,whiteSpace:'nowrap'}}>+ Nova OS</button>
+        <div style={{display:'flex',gap:12,alignItems:'center',justifyContent:'flex-end',minWidth:'280px'}}>
+          <button className="btn btn-outline" onClick={()=>{setRapida(RAPIDA_EMPTY);setModal('rapida');}} style={{whiteSpace:'nowrap'}}>OS Rapida</button>
+          <button className="btn btn-primary" onClick={openCreate} style={{whiteSpace:'nowrap'}}>+ Nova OS</button>
         </div>
       </div>
       <div className="search-bar">

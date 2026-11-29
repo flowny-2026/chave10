@@ -1,3 +1,4 @@
-BUILD_ID: dba7d15
-TIMESTAMP: 2026-01-23T14:30:00Z
+BUILD_ID: 4b8da33-v2-button-fix
+TIMESTAMP: 2026-01-23T14:45:00Z
 FORCE_REBUILD: true
+BUTTON_FIX: Nova OS button now has minWidth 280px to prevent cutoff
