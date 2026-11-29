@@ -1268,7 +1268,7 @@ export default function AppOS() {
         </div>
       )}
 
-      {/* Modal Ver */}
+      {/* Modal Ver OS - Debug v1.0 */}
       {modal==='ver' && viewing && (()=>{
         console.log('🔍 [DEBUG] Modal Ver aberto - viewing:', viewing);
         console.log('🔍 [DEBUG] viewTab:', viewTab);
