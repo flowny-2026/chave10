@@ -811,9 +811,9 @@ export default function AppOS() {
     <div>
       <div className="page-header">
         <div><div className="page-title">{t.oss}</div><div className="page-subtitle">{listaFiltrada.length} ordem(ns)</div></div>
-        <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'center'}}>
-          <button className="btn btn-outline" onClick={()=>{setRapida(RAPIDA_EMPTY);setModal('rapida');}} style={{flexShrink:0,whiteSpace:'nowrap'}}>⚡ OS Rápida</button>
-          <button className="btn btn-primary" onClick={openCreate} style={{flexShrink:0,whiteSpace:'nowrap'}}>+ {t.novaOs}</button>
+        <div style={{display:'flex',gap:8,flexWrap:'nowrap',alignItems:'center',flex:'0 1 auto',paddingRight:0}}>
+          <button className="btn btn-outline" onClick={()=>{setRapida(RAPIDA_EMPTY);setModal('rapida');}} style={{flexShrink:0,whiteSpace:'nowrap'}}>OS Rapida</button>
+          <button className="btn btn-primary" onClick={openCreate} style={{flexShrink:0,whiteSpace:'nowrap'}}>+ Nova OS</button>
         </div>
       </div>
       <div className="search-bar">
@@ -1220,7 +1220,7 @@ export default function AppOS() {
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
                     <div>
                       <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--blue-700)' }}>
-                        ✅ Checklist de Vistoria
+                        Checklist de Vistoria
                       </div>
                       <div style={{ fontSize: 12, color: 'var(--blue-600)', marginTop: 2 }}>
                         Importe um modelo de checklist para esta OS
@@ -1243,7 +1243,7 @@ export default function AppOS() {
                         border: 'none', flexShrink: 0
                       }}
                     >
-                      📋 Importar Checklist
+                      Importar Checklist
                     </button>
                   </div>
                 </div>
