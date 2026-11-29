@@ -1270,6 +1270,8 @@ export default function AppOS() {
 
       {/* Modal Ver */}
       {modal==='ver' && viewing && (()=>{
+        console.log('🔍 [DEBUG] Modal Ver aberto - viewing:', viewing);
+        console.log('🔍 [DEBUG] viewTab:', viewTab);
         const pecas = viewing.pecas_itens || [];
         const totalPecas = pecas.reduce((s,p)=>s+(parseFloat(p.valor_unit)||0)*(parseFloat(p.qtd)||1),0);
         const moItensView = viewing.mo_itens || [];
