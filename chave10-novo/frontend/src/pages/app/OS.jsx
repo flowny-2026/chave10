@@ -1299,14 +1299,14 @@ export default function AppOS() {
                     border: 'none',
                     background: 'transparent',
                     cursor: 'pointer',
-                    fontSize: 13,
+                    fontSize: 14,
                     fontWeight: 600,
                     color: viewTab === 'detalhes' ? '#1e3a8a' : '#6b7280',
-                    borderBottom: viewTab === 'detalhes' ? '2px solid #1e3a8a' : '2px solid transparent',
+                    borderBottom: viewTab === 'detalhes' ? '3px solid #1e3a8a' : '3px solid transparent',
                     transition: 'all 0.2s'
                   }}
                 >
-                  Detalhes
+                  📄 Detalhes
                 </button>
                 <button
                   type="button"
@@ -1316,14 +1316,14 @@ export default function AppOS() {
                     border: 'none',
                     background: 'transparent',
                     cursor: 'pointer',
-                    fontSize: 13,
+                    fontSize: 14,
                     fontWeight: 600,
                     color: viewTab === 'checklist' ? '#1e3a8a' : '#6b7280',
-                    borderBottom: viewTab === 'checklist' ? '2px solid #1e3a8a' : '2px solid transparent',
+                    borderBottom: viewTab === 'checklist' ? '3px solid #1e3a8a' : '3px solid transparent',
                     transition: 'all 0.2s'
                   }}
                 >
-                  📋 Checklist
+                  ✅ Checklist
                 </button>
               </div>
               
