@@ -1215,40 +1215,38 @@ export default function AppOS() {
                   <div className="form-group full"><label>Observações</label><input value={form.observacao} onChange={e=>setForm(f=>({...f,observacao:e.target.value}))} placeholder="Observações adicionais..." /></div>
                 </div>
 
-                {/* Botão para importar checklist - só aparece quando está editando */}
-                {editing && (
-                  <div style={{ marginTop: 16, marginBottom: 16, padding: '14px 16px', background: 'var(--blue-50)', borderRadius: 10, border: '1px solid var(--blue-200)' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                      <div>
-                        <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--blue-700)', marginBottom: 2 }}>
-                          ✅ Checklist de Vistoria
-                        </div>
-                        <div style={{ fontSize: 12, color: 'var(--blue-600)' }}>
-                          Importe um modelo de checklist para esta OS
-                        </div>
+                {/* Botão para importar checklist */}
+                <div style={{ marginTop: 16, marginBottom: 16, padding: '14px 16px', background: 'var(--blue-50)', borderRadius: 10, border: '1px solid var(--blue-200)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+                    <div>
+                      <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--blue-700)' }}>
+                        ✅ Checklist de Vistoria
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          // Salva o formulário e abre a aba de checklist
-                          setModal(null);
-                          setTimeout(() => {
-                            openView(osList.find(o => o.id === editing));
-                            setTimeout(() => setViewTab('checklist'), 100);
-                          }, 100);
-                        }}
-                        style={{
-                          display: 'inline-flex', alignItems: 'center', gap: 6,
-                          padding: '8px 14px', borderRadius: 7, cursor: 'pointer',
-                          background: 'var(--blue-600)', color: '#fff', fontSize: 13, fontWeight: 600,
-                          border: 'none'
-                        }}
-                      >
-                        📋 Gerenciar Checklist
-                      </button>
+                      <div style={{ fontSize: 12, color: 'var(--blue-600)', marginTop: 2 }}>
+                        Importe um modelo de checklist para esta OS
+                      </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setModal(null);
+                        setTimeout(() => {
+                          openView(osList.find(o => o.id === editing));
+                          setTimeout(() => setViewTab('checklist'), 100);
+                        }, 100);
+                      }}
+                      style={{
+                        display: 'inline-flex', alignItems: 'center', gap: 6,
+                        padding: '8px 14px', borderRadius: 7, cursor: 'pointer',
+                        background: 'var(--blue-600)', 
+                        color: '#fff', fontSize: 13, fontWeight: 600,
+                        border: 'none', flexShrink: 0
+                      }}
+                    >
+                      📋 Importar Checklist
+                    </button>
                   </div>
-                )}
+                </div>
 
                 {/* Upload de fotos — disponível na criação e edição */}
                 <div style={{ marginTop: 16, marginBottom: 16, padding: '14px 16px', background: 'var(--gray-50)', borderRadius: 10, border: '1px solid var(--gray-200)' }}>
