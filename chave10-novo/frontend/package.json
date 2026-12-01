@@ -5,7 +5,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "predeploy": "node scripts/predeploy.js",
+    "verify-deploy": "node scripts/verify-deploy.js"
   },
   "dependencies": {
     "@react-oauth/google": "^0.13.5",

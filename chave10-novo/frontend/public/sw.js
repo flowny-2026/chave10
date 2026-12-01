@@ -72,6 +72,14 @@ self.addEventListener('activate', (event) => {
         // Limpa RUNTIME_CACHE para forçar download dos JS/CSS mais recentes
         return caches.delete(RUNTIME_CACHE).then(() => self.clients.claim());
       })
+      .then(() => {
+        // 🔔 Notifica todos os clientes que há uma nova versão
+        return self.clients.matchAll({ type: 'window' }).then(clients => {
+          clients.forEach(client => {
+            client.postMessage({ type: 'SW_UPDATED' });
+          });
+        });
+      })
   );
 });
 
