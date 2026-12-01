@@ -1229,6 +1229,10 @@ export default function AppOS() {
                     <button
                       type="button"
                       onClick={() => {
+                        if (!editing) {
+                          alert('Salve a OS primeiro para importar um checklist');
+                          return;
+                        }
                         setModal(null);
                         setTimeout(() => {
                           openView(osList.find(o => o.id === editing));
@@ -1238,7 +1242,7 @@ export default function AppOS() {
                       style={{
                         display: 'inline-flex', alignItems: 'center', gap: 6,
                         padding: '8px 14px', borderRadius: 7, cursor: 'pointer',
-                        background: 'var(--blue-600)', 
+                        background: 'var(--brand)', 
                         color: '#fff', fontSize: 13, fontWeight: 600,
                         border: 'none', flexShrink: 0
                       }}
