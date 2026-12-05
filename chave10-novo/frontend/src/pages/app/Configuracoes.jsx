@@ -40,6 +40,9 @@ export default function AppConfiguracoes() {
   const [limpandoDados, setLimpandoDados] = useState(false);
   const [etapaLimpar, setEtapaLimpar]   = useState(1); // 1=aviso, 2=confirma senha
 
+  // Modal de Info de Debug
+  const [modalDebug, setModalDebug] = useState(false);
+
   // Trocar senha (movido de "Meu Perfil")
   const [senhaForm, setSenhaForm] = useState({ senha_atual: '', nova_senha: '', confirmar: '' });
   const [mostrarSenhas, setMostrarSenhas] = useState(false);
@@ -411,12 +414,21 @@ export default function AppConfiguracoes() {
         <p style={{ fontSize: 14, color: 'var(--gray-600)', marginBottom: 20, lineHeight: 1.6 }}>
           Quer rever como funciona o sistema? Refaça o tour guiado que mostra as principais funcionalidades.
         </p>
-        <button className="btn btn-outline" onClick={() => { resetOnboarding(); window.location.href = '/app/dashboard'; }}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ marginRight: 8 }}>
-            <polygon points="5 3 19 12 5 21 5 3"/>
-          </svg>
-          Refazer Tour Guiado
-        </button>
+        <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+          <button className="btn btn-outline" onClick={() => { resetOnboarding(); window.location.href = '/app/dashboard'; }}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ marginRight: 8 }}>
+              <polygon points="5 3 19 12 5 21 5 3"/>
+            </svg>
+            Refazer Tour Guiado
+          </button>
+          <button className="btn btn-outline" onClick={() => setModalDebug(true)} style={{ color: 'var(--gray-500)' }}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" style={{ marginRight: 8 }}>
+              <circle cx="12" cy="12" r="1"/>
+              <path d="M12 1v6m0 6v6M4.22 4.22l4.24 4.24m5.08 5.08l4.24 4.24M1 12h6m6 0h6M4.22 19.78l4.24-4.24m5.08-5.08l4.24-4.24"/>
+            </svg>
+            Info de Debug
+          </button>
+        </div>
       </div>
 
       <Toast msg={toast.msg} type={toast.type} />
@@ -437,6 +449,73 @@ export default function AppConfiguracoes() {
           🗑️ Limpar todos os dados operacionais
         </button>
       </div>
+
+      {/* Modal de Info de Debug */}
+      {modalDebug && (
+        <div className="modal-overlay open" style={{ zIndex: 500 }}>
+          <div className="modal" style={{ maxWidth: 500 }}>
+            <div className="modal-header">
+              <h2>🔧 Informações de Debug</h2>
+              <button className="modal-close" onClick={() => setModalDebug(false)}>✕</button>
+            </div>
+            <div className="modal-body" style={{ fontFamily: 'monospace', fontSize: 12 }}>
+              <div style={{ background: 'var(--gray-50)', border: '1px solid var(--gray-200)', borderRadius: 6, padding: 12, lineHeight: 1.8, color: 'var(--gray-700)', maxHeight: 400, overflowY: 'auto' }}>
+                <div style={{ marginBottom: 12 }}>
+                  <strong style={{ color: 'var(--gray-800)' }}>Versão:</strong> v{__APP_VERSION__}
+                </div>
+                <div style={{ marginBottom: 12 }}>
+                  <strong style={{ color: 'var(--gray-800)' }}>Commit:</strong> {__COMMIT_SHA__.substring(0, 7)}
+                </div>
+                <div style={{ marginBottom: 12 }}>
+                  <strong style={{ color: 'var(--gray-800)' }}>Build Time:</strong> {new Date(__BUILD_TIME__).toLocaleString('pt-BR')}
+                </div>
+                <div style={{ marginBottom: 12 }}>
+                  <strong style={{ color: 'var(--gray-800)' }}>User Agent:</strong> {navigator.userAgent.substring(0, 60)}...
+                </div>
+                <div style={{ marginBottom: 12 }}>
+                  <strong style={{ color: 'var(--gray-800)' }}>Service Worker:</strong> {navigator.serviceWorker ? 'Suportado' : 'Não suportado'}
+                </div>
+                {navigator.serviceWorker && (
+                  <div style={{ marginBottom: 12 }}>
+                    <strong style={{ color: 'var(--gray-800)' }}>SW Status:</strong>
+                    <div style={{ marginTop: 4, fontSize: 11, color: 'var(--gray-600)' }}>
+                      {typeof navigator.serviceWorker !== 'undefined' ? (
+                        navigator.serviceWorker.controller
+                          ? '✅ Ativo (v12 cache v64)'
+                          : '⏳ Carregando...'
+                      ) : (
+                        '❌ Não disponível'
+                      )}
+                    </div>
+                  </div>
+                )}
+                <div style={{ marginBottom: 12 }}>
+                  <strong style={{ color: 'var(--gray-800)' }}>Protocolo:</strong> {window.location.protocol}
+                </div>
+                <div>
+                  <strong style={{ color: 'var(--gray-800)' }}>URL:</strong> {window.location.href}
+                </div>
+              </div>
+              <p style={{ fontSize: 11, color: 'var(--gray-500)', marginTop: 12, fontStyle: 'italic' }}>
+                Estas informações são úteis para suporte técnico ou relatório de bugs.
+              </p>
+            </div>
+            <div className="modal-footer">
+              <button className="btn btn-outline" onClick={() => setModalDebug(false)}>Fechar</button>
+              <button 
+                className="btn btn-primary"
+                onClick={() => {
+                  const info = `v${__APP_VERSION__} · ${__COMMIT_SHA__.substring(0, 7)} · ${new Date(__BUILD_TIME__).toLocaleString('pt-BR')}`;
+                  navigator.clipboard.writeText(info);
+                  showToast('Copiado para clipboard!');
+                }}
+              >
+                📋 Copiar Info
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Modal de confirmação — 2 etapas */}
       {modalLimpar && (

@@ -4,7 +4,6 @@ import PWAInstallButton from './PWAInstallButton';
 import GlobalSearch from './GlobalSearch';
 import OfflineIndicator from './OfflineIndicator';
 import OnboardingTour from './OnboardingTour';
-import AppVersion from './AppVersion';
 import UpdateNotification from './UpdateNotification';
 import { api } from '../api';
 import { useAuth } from '../hooks/useAuth';
@@ -994,7 +993,6 @@ export default function Layout({ area }) {
         }
       `}</style>
 
-      <AppVersion />
       <UpdateNotification />
     </div>
   );
