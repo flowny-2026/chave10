@@ -38,15 +38,22 @@ router.post('/login', validateLogin, async (req, res) => {
     }
 
     if (usuario.perfil === 'master_admin') {
-      await run('UPDATE usuarios SET ultimo_acesso=$1 WHERE id=$2', [new Date().toISOString(), usuario.id]);
       const token = jwt.sign(
         { id: usuario.id, perfil: 'master_admin', nome: usuario.nome },
         SECRET,
         { expiresIn: '30d' }
       );
+      
+      // Paraleliza: UPDATE ultimo_acesso + audit log (são independentes, não bloqueiam login)
+      Promise.allSettled([
+        run('UPDATE usuarios SET ultimo_acesso=$1 WHERE id=$2', [new Date().toISOString(), usuario.id]),
+        audit(req, ACOES.LOGIN, 'usuarios', usuario.id, { via: 'email', perfil: 'master_admin' }, 'sucesso',
+          { id: usuario.id, nome: usuario.nome, email: usuario.email, perfil: 'master_admin', oficina_id: null })
+      ]).catch(err => {
+        log.error('login_parallel_ops', { perfil: 'master_admin', error: err?.message });
+      });
+      
       log.loginOk({ email, perfil: 'master_admin', ip });
-      audit(req, ACOES.LOGIN, 'usuarios', usuario.id, { via: 'email', perfil: 'master_admin' }, 'sucesso',
-        { id: usuario.id, nome: usuario.nome, email: usuario.email, perfil: 'master_admin', oficina_id: null });
       return res.json({
         token,
         usuario: { id: usuario.id, nome: usuario.nome, email: usuario.email, perfil: 'master_admin', oficina_id: null }
@@ -55,7 +62,7 @@ router.post('/login', validateLogin, async (req, res) => {
 
     const oficina = await queryOne('SELECT * FROM oficinas WHERE id=$1', [usuario.oficina_id]);
     if (!oficina) {
-      // Oficina foi deletada � limpa v�nculo
+      // Oficina foi deletada — limpa vínculo
       await run('UPDATE usuarios SET oficina_id=NULL WHERE id=$1', [usuario.id]);
       log.loginFail({ email, motivo: 'oficina deletada, vinculo limpo', ip });
       return res.status(403).json({ error: 'needsOficina', needsOficina: true });
@@ -69,15 +76,22 @@ router.post('/login', validateLogin, async (req, res) => {
       return res.status(403).json({ error: 'overdue' });
     }
 
-    await run('UPDATE usuarios SET ultimo_acesso=$1 WHERE id=$2', [new Date().toISOString(), usuario.id]);
     const token = jwt.sign(
       { id: usuario.id, perfil: usuario.perfil, oficina_id: usuario.oficina_id, nome: usuario.nome },
       SECRET,
       { expiresIn: '30d' }
     );
+    
+    // Paraleliza: UPDATE ultimo_acesso + audit log (são independentes, não bloqueiam login)
+    Promise.allSettled([
+      run('UPDATE usuarios SET ultimo_acesso=$1 WHERE id=$2', [new Date().toISOString(), usuario.id]),
+      audit(req, ACOES.LOGIN, 'usuarios', usuario.id, { via: 'email', perfil: usuario.perfil, oficina_id: usuario.oficina_id }, 'sucesso',
+        { id: usuario.id, nome: usuario.nome, email: usuario.email, perfil: usuario.perfil, oficina_id: usuario.oficina_id })
+    ]).catch(err => {
+      log.error('login_parallel_ops', { usuario_id: usuario.id, error: err?.message });
+    });
+    
     log.loginOk({ email, perfil: usuario.perfil, oficina_id: usuario.oficina_id, ip });
-    audit(req, ACOES.LOGIN, 'usuarios', usuario.id, { via: 'email', perfil: usuario.perfil, oficina_id: usuario.oficina_id }, 'sucesso',
-      { id: usuario.id, nome: usuario.nome, email: usuario.email, perfil: usuario.perfil, oficina_id: usuario.oficina_id });
     res.json({
       token,
       usuario: {

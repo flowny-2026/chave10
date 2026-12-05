@@ -4,13 +4,21 @@
  * Componentes reutilizáveis do dashboard: cards de indicador e gráficos (recharts).
  * Todos recebem dados reais via props — nenhum dado fictício é gerado aqui.
  * Cores seguem a identidade do Chave 10 (azul #1E3A5F, laranja #F97316).
+ * 
+ * PERFORMANCE: recharts é carregado dinamicamente (lazy) apenas quando gráficos são renderizados.
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
-import {
-  ResponsiveContainer, AreaChart, Area, BarChart, Bar,
-  PieChart, Pie, Cell, XAxis, YAxis, CartesianGrid, Tooltip, Legend,
-} from 'recharts';
+import { useState, useEffect, lazy, Suspense } from 'react';
+
+// Lazy load do recharts (429 kB) — só carrega quando gráficos são usados
+let rechartsModule = null;
+const loadRecharts = async () => {
+  if (!rechartsModule) {
+    rechartsModule = await import('recharts');
+  }
+  return rechartsModule;
+};
 
 const COR = {
   brand:   '#1E3A5F',
@@ -79,8 +87,18 @@ function TooltipMoeda({ active, payload, label }) {
 
 /* ── Gráfico 1: Faturamento x Despesas ao longo do tempo (área) ── */
 export function GraficoFaturamento({ serie }) {
+  const [Recharts, setRecharts] = useState(null);
+  
+  useEffect(() => {
+    loadRecharts().then(mod => setRecharts(mod));
+  }, []);
+
   const temDados = serie?.some(d => (d.faturamento || 0) > 0 || (d.despesas || 0) > 0);
   if (!temDados) return <Vazio msg="Sem faturamento ou despesas no período" />;
+  if (!Recharts) return <div className="dw-vazio">Carregando gráfico...</div>;
+  
+  const { ResponsiveContainer, AreaChart, Area, CartesianGrid, XAxis, YAxis, Tooltip, Legend } = Recharts;
+  
   return (
     <ResponsiveContainer width="100%" height={240}>
       <AreaChart data={serie} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
@@ -126,8 +144,18 @@ function TooltipContagem({ active, payload, total }) {
 /* ── Gráfico 2: OS por status (rosca) ──────────────────────── */
 const CORES_STATUS = { em_andamento: COR.blue, finalizado: COR.green, cancelada: COR.red };
 export function GraficoOSStatus({ dados }) {
+  const [Recharts, setRecharts] = useState(null);
+  
+  useEffect(() => {
+    loadRecharts().then(mod => setRecharts(mod));
+  }, []);
+
   const total = (dados || []).reduce((s, d) => s + (d.valor || 0), 0);
   if (total === 0) return <Vazio msg="Nenhuma OS no período" />;
+  if (!Recharts) return <div className="dw-vazio">Carregando gráfico...</div>;
+  
+  const { ResponsiveContainer, PieChart, Pie, Cell, Tooltip } = Recharts;
+  
   return (
     <div className="dw-rosca-wrap">
       <div className="dw-rosca-chart">
@@ -164,10 +192,20 @@ export function GraficoOSStatus({ dados }) {
    dados: [{ label, valor, cor? }]. Usado, por ex., em Despesas por categoria. */
 const PALETA_CAT = ['#F97316', '#3b82f6', '#16a34a', '#8b5cf6', '#dc2626', '#0ea5e9', '#eab308', '#ec4899', '#14b8a6', '#64748b'];
 export function GraficoCategorias({ dados, unidadeLabel = 'categorias' }) {
+  const [Recharts, setRecharts] = useState(null);
+  
+  useEffect(() => {
+    loadRecharts().then(mod => setRecharts(mod));
+  }, []);
+
   const lista = (dados || []).filter(d => (d.valor || 0) > 0);
   const total = lista.reduce((s, d) => s + (d.valor || 0), 0);
   if (total === 0) return <Vazio msg="Sem dados no período" />;
+  if (!Recharts) return <div className="dw-vazio">Carregando gráfico...</div>;
+  
+  const { ResponsiveContainer, PieChart, Pie, Cell, Tooltip } = Recharts;
   const cor = (d, i) => d.cor || PALETA_CAT[i % PALETA_CAT.length];
+  
   return (
     <div className="dw-rosca-wrap">
       <div className="dw-rosca-chart">
@@ -202,9 +240,18 @@ export function GraficoCategorias({ dados, unidadeLabel = 'categorias' }) {
 
 /* ── Gráfico 3: Receitas x Despesas por período (barras) ───── */
 export function GraficoReceitasDespesas({ serie }) {
+  const [Recharts, setRecharts] = useState(null);
+  
+  useEffect(() => {
+    loadRecharts().then(mod => setRecharts(mod));
+  }, []);
+
   const temDados = serie?.some(d => (d.faturamento || 0) > 0 || (d.despesas || 0) > 0);
   if (!temDados) return <Vazio msg="Sem receitas ou despesas no período" />;
-  // Para barras, agrupa por rótulo já pronto na série
+  if (!Recharts) return <div className="dw-vazio">Carregando gráfico...</div>;
+  
+  const { ResponsiveContainer, BarChart, Bar, CartesianGrid, XAxis, YAxis, Tooltip, Legend } = Recharts;
+  
   return (
     <ResponsiveContainer width="100%" height={240}>
       <BarChart data={serie} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>

@@ -508,11 +508,34 @@ app.use('/api/backup',            writeLimiter, require('./routes/backup'));
 app.use('/api/approval',          writeLimiter, require('./routes/approval'));
 
 // ── PING — keep-alive para monitoramento externo ─────────────
-// Rota pública — usada por load balancers e monitoramento.
-// Retorna status do sistema com detalhes de saúde.
-app.get('/health', async (_, res) => {
+// Rota pública — usada por load balancers, monitoramento e aquecimento (warm-up).
+// Retorna 200 imediato sem consultar o banco (mantém instância acordada).
+app.get('/health', (_, res) => {
+  res.status(200).json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+// Rota de health detalhado (com verificação de DB) — apenas para admin/monitoramento
+// Requer autenticação para não expor detalhes sensíveis
+app.get('/health/full', async (req, res) => {
   try {
+    // Valida token se fornecido (logs/monitoramento podem não ter token)
+    const token = req.headers.authorization?.split(' ')[1];
+    const isAdmin = token ? (() => {
+      try {
+        const jwt = require('jsonwebtoken');
+        const user = jwt.verify(token, process.env.JWT_SECRET);
+        return user.perfil === 'master_admin';
+      } catch {
+        return false;
+      }
+    })() : false;
+
     const status = await getHealthStatus();
+    // Se não for admin, omite detalhes sensíveis
+    if (!isAdmin) {
+      status.details = undefined;
+      status.database = status.database ? { status: status.database.status } : undefined;
+    }
     const httpCode = status.status === 'healthy' ? 200 : 503;
     res.status(httpCode).json(status);
   } catch {

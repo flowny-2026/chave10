@@ -40,9 +40,24 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const [showLoader, setShowLoader] = useState(false);
   const [showSenha, setShowSenha] = useState(false);
+  const [warmingUp, setWarmingUp] = useState(true);
   const navigate = useNavigate();
 
   const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+
+  // Aquece o backend ao montar o componente (evita cold start no login)
+  // Timeout de 5s: se demorar mais, libera login (mostra aviso mas não bloqueia)
+  useEffect(() => {
+    const API_URL = import.meta.env.VITE_API_URL?.replace('/api', '') || 'http://localhost:3001';
+    const timeout = setTimeout(() => setWarmingUp(false), 5000);
+    
+    fetch(`${API_URL}/health`, { method: 'GET', signal: AbortSignal.timeout(4500) })
+      .then(() => {
+        clearTimeout(timeout);
+        setWarmingUp(false);
+      })
+      .catch(() => setWarmingUp(false)); // Erro ou timeout: libera login
+  }, []);
 
   function afterLogin(token, usuario) {
     saveToken(token);
@@ -136,8 +151,8 @@ export default function Login() {
 
             {erro && <div className="login-error">{erro}</div>}
 
-            <button className="login-btn" type="submit" disabled={loading}>
-              {loading ? <span className="login-spinner"></span> : 'Entrar'}
+            <button className="login-btn" type="submit" disabled={loading || warmingUp}>
+              {warmingUp ? 'Conectando ao servidor...' : loading ? <span className="login-spinner"></span> : 'Entrar'}
             </button>
           </form>
 
