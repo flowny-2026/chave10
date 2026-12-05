@@ -2,8 +2,8 @@
 // Network-first para HTML/JS/API, cache-first para assets estáticos
 // Background Sync para operações offline
 
-const CACHE_NAME = 'chave10-v63';
-const RUNTIME_CACHE = 'chave10-runtime-v63';
+const CACHE_NAME = 'chave10-v64';
+const RUNTIME_CACHE = 'chave10-runtime-v64';
 const STATIC_ASSETS = [
   '/',
   '/favicon.jpeg',
@@ -136,19 +136,25 @@ self.addEventListener('fetch', (event) => {
           if (cached) {
             return cached;
           }
-          return fetch(request).then((response) => {
-            if (response.ok) {
-              const clone = response.clone();
-              caches.open(CACHE_NAME).then((cache) => {
-                cache.put(request, clone);
-              });
-            }
-            return response;
-          });
+          return fetch(request)
+            .then((response) => {
+              if (response.ok) {
+                const clone = response.clone();
+                caches.open(CACHE_NAME).then((cache) => {
+                  cache.put(request, clone);
+                });
+              }
+              return response;
+            })
+            .catch(() => {
+              // Fallback: imagem placeholder se disponível, senão erro de rede
+              return caches.match('/pwa.jpeg')
+                .then((cached) => cached || new Response('', { status: 404 }));
+            });
         })
         .catch(() => {
-          // Fallback: imagem placeholder se disponível
-          return caches.match('/pwa.jpeg');
+          // Safety net: sempre retorna uma Response
+          return new Response('', { status: 503 });
         })
     );
     return;
@@ -163,31 +169,68 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 4. Navegação (HTML): Network-first, NUNCA serve do cache (garante JS/CSS novos)
+  // 4. Navegação (HTML): Network-first com fallback para index.html cacheado
+  // SEMPRE retorna uma Response válida, nunca undefined
   if (request.mode === 'navigate' || request.destination === 'document') {
     event.respondWith(
-      fetch(request, { cache: 'no-store' })
-        .then((response) => response)
-        .catch(() => caches.match('/'))
+      fetch(request, { cache: 'no-store', redirect: 'follow' })
+        .then((response) => {
+          // Valida que é realmente uma Response (não undefined/null)
+          if (!response || !response.ok) {
+            throw new Error('Resposta inválida da rede');
+          }
+          return response;
+        })
+        .catch(() => {
+          // Fallback 1: tenta servir index.html do cache (reconecta ao React Router)
+          return caches.match('/index.html')
+            .then((cached) => {
+              if (cached) return cached;
+              
+              // Fallback 2: se nem index.html existe, retorna erro offline
+              return new Response(
+                '<!DOCTYPE html><html><body><h1>Offline</h1><p>Sem conexão com o servidor. Verifique sua internet.</p></body></html>',
+                {
+                  status: 503,
+                  statusText: 'Service Unavailable',
+                  headers: { 'Content-Type': 'text/html; charset=utf-8' },
+                }
+              );
+            });
+        })
     );
     return;
   }
 
   // 5. Default: Network-first — nunca cacheia requisições autenticadas
+  // SEMPRE retorna uma Response válida
   event.respondWith(
     fetch(request)
       .then((response) => {
         // Não cacheia se tiver header de autorização (dados autenticados)
-        if (response.ok && !request.headers.get('Authorization')) {
+        if (response && response.ok && !request.headers.get('Authorization')) {
           const clone = response.clone();
           caches.open(RUNTIME_CACHE).then((cache) => {
             cache.put(request, clone);
           });
         }
-        return response;
+        return response || new Response('', { status: 503 });
       })
       .catch(() => {
-        return caches.match(request);
+        // Fallback: tenta cache, se não existir retorna erro offline
+        return caches.match(request)
+          .then((cached) => {
+            if (cached) return cached;
+            
+            // Último fallback: retorna erro de rede
+            return new Response(
+              JSON.stringify({ error: 'Sem conexão com o servidor' }),
+              {
+                status: 503,
+                headers: { 'Content-Type': 'application/json' },
+              }
+            );
+          });
       })
   );
 });
@@ -341,7 +384,7 @@ self.addEventListener('notificationclose', (event) => {
 // ===============================
 // LOGGING & DEBUG
 // ===============================
-console.log('[SW] Service Worker v11 carregado');
+console.log('[SW] Service Worker v12 carregado');
 console.log('[SW] Cache principal:', CACHE_NAME);
 console.log('[SW] Cache runtime:', RUNTIME_CACHE);
 console.log('[SW] Assets estáticos:', STATIC_ASSETS.length);
