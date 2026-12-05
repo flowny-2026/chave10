@@ -4,7 +4,15 @@ import { api } from '../../api';
 const SEGMENTOS = ['carro', 'moto', 'caminhao'];
 const SEGMENTO_LABELS = { carro: '🚗 Carros', moto: '🏍️ Motos', caminhao: '🚚 Caminhões' };
 
-const CATEGORIAS = ['Manutenção', 'Inspeção', 'Limpeza', 'Segurança', 'Outro'];
+const CATEGORIAS = [
+  { value: 'manutencao', label: '🔧 Manutenção', icon: '🔧' },
+  { value: 'inspecao', label: '🔍 Inspeção', icon: '🔍' },
+  { value: 'limpeza', label: '🧼 Limpeza', icon: '🧼' },
+  { value: 'seguranca', label: '🛡️ Segurança', icon: '🛡️' },
+  { value: 'diagnostico', label: '🩺 Diagnóstico', icon: '🩺' },
+  { value: 'estetica', label: '✨ Estética', icon: '✨' },
+  { value: 'outro', label: '📋 Outro', icon: '📋' }
+];
 
 function Toast({ msg, type }) {
   if (!msg) return null;
@@ -26,7 +34,7 @@ export default function Checklists() {
   // Form principal
   const [form, setForm] = useState({
     nome: '',
-    categoria: 'Manutenção',
+    categoria: 'manutencao',
     tipo: 'veiculo', // 'veiculo' | 'servico'
     status_inicial: 'ativo', // 'ativo' | 'inativo'
     descricao: '',
@@ -68,7 +76,7 @@ export default function Checklists() {
   function abrirCriar() {
     setForm({
       nome: '',
-      categoria: 'Manutenção',
+      categoria: 'manutencao',
       tipo: 'veiculo',
       status_inicial: 'ativo',
       descricao: '',
@@ -81,7 +89,7 @@ export default function Checklists() {
   function abrirEditar(modelo) {
     setForm({
       nome: modelo.nome || '',
-      categoria: modelo.categoria || 'Manutenção',
+      categoria: modelo.categoria || 'manutencao',
       tipo: modelo.tipo || 'veiculo',
       status_inicial: modelo.status_inicial || 'ativo',
       descricao: modelo.descricao || '',
@@ -93,7 +101,7 @@ export default function Checklists() {
 
   function fecharModal() {
     setModal(null);
-    setForm({ nome: '', categoria: 'Manutenção', tipo: 'veiculo', status_inicial: 'ativo', descricao: '', itens: [] });
+    setForm({ nome: '', categoria: 'manutencao', tipo: 'veiculo', status_inicial: 'ativo', descricao: '', itens: [] });
     setEditando(null);
   }
 
@@ -248,262 +256,534 @@ export default function Checklists() {
         </div>
       )}
 
-      {/* Modal Criar/Editar com 2 colunas */}
+      {/* Modal Criar/Editar - Design Reformulado */}
       {modal === 'form' && (
         <div className="modal-overlay open" onClick={fecharModal}>
           <div 
             className="modal" 
-            style={{ maxWidth: '900px', width: '100%', maxHeight: '90vh', overflow: 'auto' }} 
+            style={{ 
+              maxWidth: '960px', 
+              width: '100%', 
+              maxHeight: '92vh', 
+              overflow: 'hidden',
+              display: 'flex',
+              flexDirection: 'column'
+            }} 
             onClick={e => e.stopPropagation()}
           >
-            <div className="modal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ fontSize: 24 }}>📋</span>
-                <h2 style={{ fontSize: 18, fontWeight: 700, color: '#1f2937', margin: 0 }}>
+            {/* Header com ícone e título */}
+            <div className="modal-header" style={{ 
+              padding: '20px 24px',
+              borderBottom: '1px solid var(--gray-200)',
+              display: 'flex', 
+              alignItems: 'center',
+              gap: 14,
+              flexShrink: 0
+            }}>
+              <div style={{
+                width: 48,
+                height: 48,
+                background: 'linear-gradient(135deg, #F97316 0%, #ea580c 100%)',
+                borderRadius: 10,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 24,
+                flexShrink: 0
+              }}>
+                ✓
+              </div>
+              <div style={{ flex: 1 }}>
+                <h2 style={{ 
+                  fontSize: 20, 
+                  fontWeight: 700, 
+                  color: 'var(--gray-900)', 
+                  margin: 0,
+                  marginBottom: 2 
+                }}>
                   {editando ? 'Editar Checklist' : 'Criar Checklist'}
                 </h2>
+                <p style={{
+                  fontSize: 13,
+                  color: 'var(--gray-500)',
+                  margin: 0
+                }}>
+                  Organize suas verificações e agilize o atendimento
+                </p>
               </div>
-              <button className="modal-close" onClick={fecharModal}>✕</button>
+              <button className="modal-close" onClick={fecharModal} style={{
+                width: 32,
+                height: 32,
+                borderRadius: 6,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center'
+              }}>✕</button>
             </div>
 
-            <div className="modal-body" style={{ 
-              display: 'grid', 
-              gridTemplateColumns: isMobile ? '1fr' : '1fr 320px',
-              gap: 20, 
-              padding: '20px' 
+            {/* Body com 2 colunas */}
+            <div style={{ 
+              flex: 1,
+              overflow: 'auto',
+              padding: '24px',
+              display: 'grid',
+              gridTemplateColumns: isMobile ? '1fr' : '1fr 340px',
+              gap: 24
             }}>
               
-              {/* COLUNA ESQUERDA: Itens */}
-              <div style={{ order: isMobile ? 1 : 0 }}>
-                {/* Nome e Categoria */}
-                <div style={{ marginBottom: 20 }}>
-                  <div className="form-group full">
-                    <label>Nome do Checklist *</label>
-                    <input
-                      type="text"
-                      value={form.nome}
-                      onChange={e => setForm(f => ({ ...f, nome: e.target.value }))}
-                      placeholder="Ex: Inspeção Inicial"
-                      maxLength={100}
-                    />
+              {/* COLUNA ESQUERDA: Nome + Itens */}
+              <div style={{ 
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 20,
+                minWidth: 0
+              }}>
+                {/* Nome do Checklist */}
+                <div>
+                  <label style={{ 
+                    display: 'block',
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: 'var(--gray-700)',
+                    marginBottom: 8
+                  }}>
+                    Nome do Checklist *
+                  </label>
+                  <input
+                    type="text"
+                    value={form.nome}
+                    onChange={e => setForm(f => ({ ...f, nome: e.target.value }))}
+                    placeholder="Ex: Checklist de Revisão Preventiva"
+                    maxLength={100}
+                    style={{
+                      width: '100%',
+                      padding: '10px 14px',
+                      border: '1.5px solid var(--gray-200)',
+                      borderRadius: 8,
+                      fontSize: 14,
+                      transition: 'all 0.2s'
+                    }}
+                    onFocus={e => e.target.style.borderColor = 'var(--accent)'}
+                    onBlur={e => e.target.style.borderColor = 'var(--gray-200)'}
+                  />
+                  <div style={{ 
+                    fontSize: 11, 
+                    color: 'var(--gray-400)', 
+                    textAlign: 'right', 
+                    marginTop: 4 
+                  }}>
+                    {form.nome.length}/100
                   </div>
                 </div>
 
-                {/* Itens Header */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-                  <div style={{ fontSize: 14, fontWeight: 700, color: '#1f2937', display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span>☰</span> Itens do Checklist
-                  </div>
-                  <button 
-                    type="button" 
-                    className="btn btn-outline btn-sm"
-                    onClick={adicionarItem}
-                    style={{ fontSize: 12, padding: '6px 10px' }}
-                  >
-                    + Adicionar Item
-                  </button>
-                </div>
-
-                {/* Lista de Itens */}
-                <div style={{ background: '#f9fafb', borderRadius: 8, overflow: 'hidden', border: '1px solid #e5e7eb' }}>
-                  {form.itens.length === 0 ? (
-                    <div style={{ padding: 20, textAlign: 'center', color: '#9ca3af', fontSize: 13 }}>
-                      Nenhum item adicionado
-                    </div>
-                  ) : (
-                    <div>
-                      {form.itens.map((item, idx) => (
-                        <div
-                          key={item.id}
-                          draggable
-                          onDragStart={() => handleDragStart(item.id)}
-                          onDragOver={handleDragOver}
-                          onDrop={() => handleDrop(item.id)}
-                          style={{
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: 10,
-                            padding: '12px 14px',
-                            borderBottom: idx < form.itens.length - 1 ? '1px solid #e5e7eb' : 'none',
-                            background: dragSource === item.id ? '#f0fdf4' : '#fff',
-                            cursor: 'grab',
-                            transition: 'all 0.2s'
-                          }}
-                        >
-                          {/* Drag Handle */}
-                          <span style={{ color: '#d1d5db', fontSize: 18, cursor: 'grab', flexShrink: 0 }}>⋮⋮</span>
-
-                          {/* Checkbox (desabilitado, apenas visual) */}
-                          <input type="checkbox" disabled style={{ flexShrink: 0, cursor: 'not-allowed' }} />
-
-                          {/* Nome Item */}
-                          <input
-                            type="text"
-                            value={item.nome}
-                            onChange={e => atualizarItem(item.id, 'nome', e.target.value)}
-                            placeholder="Nome do item"
-                            style={{
-                              flex: 1,
-                              padding: '6px 10px',
-                              border: '1px solid #d1d5db',
-                              borderRadius: 4,
-                              fontSize: 13
-                            }}
-                          />
-
-                          {/* Obrigatório/Opcional */}
-                          <select
-                            value={item.obrigatorio ? 'obrigatorio' : 'opcional'}
-                            onChange={e => atualizarItem(item.id, 'obrigatorio', e.target.value === 'obrigatorio')}
-                            style={{
-                              padding: '6px 10px',
-                              border: '1px solid #d1d5db',
-                              borderRadius: 4,
-                              fontSize: 12,
-                              background: '#fff',
-                              cursor: 'pointer',
-                              flexShrink: 0
-                            }}
-                          >
-                            <option value="obrigatorio">Obrigatório</option>
-                            <option value="opcional">Opcional</option>
-                          </select>
-
-                          {/* Edit & Delete */}
-                          <button
-                            type="button"
-                            onClick={() => removerItem(item.id)}
-                            style={{
-                              padding: '6px 8px',
-                              border: 'none',
-                              background: '#fee2e2',
-                              color: '#dc2626',
-                              borderRadius: 4,
-                              cursor: 'pointer',
-                              fontSize: 14,
-                              fontWeight: 600,
-                              flexShrink: 0
-                            }}
-                          >
-                            🗑️
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                {/* Info */}
+                {/* Seção Itens */}
                 <div style={{
-                  marginTop: 14,
-                  padding: '12px 14px',
-                  background: '#eff6ff',
-                  border: '1px solid #bfdbfe',
-                  borderRadius: 6,
-                  fontSize: 12,
-                  color: '#1e40af'
+                  flex: 1,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  minHeight: 0
                 }}>
-                  💡 Você pode marcar os itens durante o atendimento e acompanhar o progresso do checklist.
+                  {/* Header Itens */}
+                  <div style={{ 
+                    display: 'flex', 
+                    justifyContent: 'space-between', 
+                    alignItems: 'center',
+                    marginBottom: 12
+                  }}>
+                    <div style={{ 
+                      fontSize: 14, 
+                      fontWeight: 700, 
+                      color: 'var(--gray-900)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 8
+                    }}>
+                      <span style={{ fontSize: 18 }}>☰</span> 
+                      Itens do Checklist
+                    </div>
+                    <button 
+                      type="button" 
+                      onClick={adicionarItem}
+                      style={{
+                        padding: '7px 14px',
+                        background: 'var(--accent-light)',
+                        color: 'var(--accent)',
+                        border: '1px solid rgba(249, 115, 22, 0.2)',
+                        borderRadius: 6,
+                        fontSize: 12,
+                        fontWeight: 600,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        transition: 'all 0.2s'
+                      }}
+                      onMouseEnter={e => {
+                        e.target.style.background = 'var(--accent)';
+                        e.target.style.color = '#fff';
+                      }}
+                      onMouseLeave={e => {
+                        e.target.style.background = 'var(--accent-light)';
+                        e.target.style.color = 'var(--accent)';
+                      }}
+                    >
+                      + Adicionar Item
+                    </button>
+                  </div>
+
+                  {/* Lista de Itens */}
+                  <div style={{
+                    flex: 1,
+                    background: 'var(--gray-50)',
+                    borderRadius: 10,
+                    border: '1px solid var(--gray-200)',
+                    overflow: 'auto',
+                    minHeight: 200
+                  }}>
+                    {form.itens.length === 0 ? (
+                      <div style={{ 
+                        padding: '40px 20px', 
+                        textAlign: 'center',
+                        color: 'var(--gray-400)'
+                      }}>
+                        <div style={{ fontSize: 32, marginBottom: 8 }}>📝</div>
+                        <div style={{ fontSize: 13, fontWeight: 500 }}>
+                          Nenhum item adicionado
+                        </div>
+                        <div style={{ fontSize: 12, marginTop: 4 }}>
+                          Clique em "Adicionar Item" para começar
+                        </div>
+                      </div>
+                    ) : (
+                      <div>
+                        {form.itens.map((item, idx) => (
+                          <div
+                            key={item.id}
+                            draggable
+                            onDragStart={() => handleDragStart(item.id)}
+                            onDragOver={handleDragOver}
+                            onDrop={() => handleDrop(item.id)}
+                            style={{
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 10,
+                              padding: '12px 16px',
+                              borderBottom: idx < form.itens.length - 1 ? '1px solid var(--gray-200)' : 'none',
+                              background: dragSource === item.id ? '#ecfdf5' : '#fff',
+                              cursor: 'grab',
+                              transition: 'all 0.2s'
+                            }}
+                            onMouseEnter={e => {
+                              if (dragSource !== item.id) {
+                                e.currentTarget.style.background = '#fafafa';
+                              }
+                            }}
+                            onMouseLeave={e => {
+                              if (dragSource !== item.id) {
+                                e.currentTarget.style.background = '#fff';
+                              }
+                            }}
+                          >
+                            {/* Drag Handle */}
+                            <span style={{ 
+                              color: 'var(--gray-300)', 
+                              fontSize: 16, 
+                              cursor: 'grab',
+                              flexShrink: 0,
+                              userSelect: 'none'
+                            }}>⋮⋮</span>
+
+                            {/* Checkbox visual */}
+                            <div style={{
+                              width: 18,
+                              height: 18,
+                              border: '2px solid var(--gray-300)',
+                              borderRadius: 4,
+                              flexShrink: 0
+                            }} />
+
+                            {/* Nome Item */}
+                            <input
+                              type="text"
+                              value={item.nome}
+                              onChange={e => atualizarItem(item.id, 'nome', e.target.value)}
+                              placeholder="Nome do item"
+                              style={{
+                                flex: 1,
+                                padding: '7px 10px',
+                                border: '1px solid var(--gray-200)',
+                                borderRadius: 6,
+                                fontSize: 13,
+                                minWidth: 0
+                              }}
+                            />
+
+                            {/* Badge Obrigatório/Opcional */}
+                            <button
+                              type="button"
+                              onClick={() => atualizarItem(item.id, 'obrigatorio', !item.obrigatorio)}
+                              style={{
+                                padding: '5px 10px',
+                                border: 'none',
+                                borderRadius: 4,
+                                fontSize: 11,
+                                fontWeight: 600,
+                                cursor: 'pointer',
+                                flexShrink: 0,
+                                background: item.obrigatorio ? '#dbeafe' : 'var(--gray-100)',
+                                color: item.obrigatorio ? '#1e40af' : 'var(--gray-600)',
+                                transition: 'all 0.2s'
+                              }}
+                            >
+                              {item.obrigatorio ? 'Obrigatório' : 'Opcional'}
+                            </button>
+
+                            {/* Botões Ação */}
+                            <div style={{ 
+                              display: 'flex', 
+                              gap: 4,
+                              flexShrink: 0
+                            }}>
+                              <button
+                                type="button"
+                                onClick={() => removerItem(item.id)}
+                                style={{
+                                  width: 28,
+                                  height: 28,
+                                  border: 'none',
+                                  background: '#fee2e2',
+                                  color: '#dc2626',
+                                  borderRadius: 5,
+                                  cursor: 'pointer',
+                                  fontSize: 14,
+                                  display: 'flex',
+                                  alignItems: 'center',
+                                  justifyContent: 'center',
+                                  transition: 'all 0.2s'
+                                }}
+                                onMouseEnter={e => e.target.style.background = '#fecaca'}
+                                onMouseLeave={e => e.target.style.background = '#fee2e2'}
+                              >
+                                🗑
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Dica */}
+                  <div style={{
+                    marginTop: 12,
+                    padding: '12px 14px',
+                    background: '#eff6ff',
+                    border: '1px solid #bfdbfe',
+                    borderRadius: 8,
+                    fontSize: 12,
+                    color: '#1e40af',
+                    display: 'flex',
+                    gap: 10,
+                    alignItems: 'flex-start'
+                  }}>
+                    <span style={{ fontSize: 16, flexShrink: 0 }}>💡</span>
+                    <div>
+                      <strong>Dica:</strong> Você pode marcar os itens durante o atendimento e acompanhar o progresso do checklist.
+                    </div>
+                  </div>
                 </div>
               </div>
 
               {/* COLUNA DIREITA: Configurações */}
-              <div style={{ order: isMobile ? 2 : 1 }}>
-                <div style={{ fontSize: 14, fontWeight: 700, color: '#1f2937', marginBottom: 14, display: 'flex', alignItems: 'center', gap: 8 }}>
-                  ⚙️ Configurações
+              <div style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 20
+              }}>
+                {/* Header Configurações */}
+                <div style={{ 
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8,
+                  paddingBottom: 12,
+                  borderBottom: '2px solid var(--gray-100)'
+                }}>
+                  <span style={{ fontSize: 18 }}>⚙</span>
+                  <h3 style={{
+                    fontSize: 14,
+                    fontWeight: 700,
+                    color: 'var(--gray-900)',
+                    margin: 0
+                  }}>
+                    Configurações
+                  </h3>
                 </div>
 
                 {/* Categoria */}
-                <div className="form-group full" style={{ marginBottom: 14 }}>
-                  <label style={{ fontSize: 12, fontWeight: 600 }}>Categoria</label>
-                  <select
-                    value={form.categoria}
-                    onChange={e => setForm(f => ({ ...f, categoria: e.target.value }))}
-                    style={{
-                      width: '100%',
-                      padding: '8px 10px',
-                      border: '1px solid #d1d5db',
-                      borderRadius: 6,
-                      fontSize: 13
-                    }}
-                  >
-                    {CATEGORIAS.map(cat => (
-                      <option key={cat} value={cat}>{cat}</option>
-                    ))}
-                  </select>
+                <div>
+                  <label style={{ 
+                    display: 'block',
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: 'var(--gray-700)',
+                    marginBottom: 8
+                  }}>
+                    Categoria
+                  </label>
+                  <div style={{ position: 'relative' }}>
+                    <select
+                      value={form.categoria}
+                      onChange={e => setForm(f => ({ ...f, categoria: e.target.value }))}
+                      style={{
+                        width: '100%',
+                        padding: '10px 14px',
+                        paddingLeft: '40px',
+                        border: '1.5px solid var(--gray-200)',
+                        borderRadius: 8,
+                        fontSize: 13,
+                        fontWeight: 500,
+                        cursor: 'pointer',
+                        appearance: 'none',
+                        background: '#fff url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'12\' height=\'12\' viewBox=\'0 0 12 12\'%3E%3Cpath fill=\'%239ca3af\' d=\'M10.293 3.293L6 7.586 1.707 3.293A1 1 0 00.293 4.707l5 5a1 1 0 001.414 0l5-5a1 1 0 10-1.414-1.414z\'/%3E%3C/svg%3E") no-repeat right 14px center'
+                      }}
+                    >
+                      {CATEGORIAS.map(cat => (
+                        <option key={cat.value} value={cat.value}>
+                          {cat.label}
+                        </option>
+                      ))}
+                    </select>
+                    <span style={{
+                      position: 'absolute',
+                      left: 14,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      fontSize: 16,
+                      pointerEvents: 'none'
+                    }}>
+                      {CATEGORIAS.find(c => c.value === form.categoria)?.icon || '📋'}
+                    </span>
+                  </div>
                 </div>
 
-                {/* Tipo */}
-                <div style={{ marginBottom: 14 }}>
-                  <label style={{ fontSize: 12, fontWeight: 600, display: 'block', marginBottom: 8 }}>
+                {/* Tipo de Checklist */}
+                <div>
+                  <label style={{ 
+                    display: 'block',
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: 'var(--gray-700)',
+                    marginBottom: 8
+                  }}>
                     Tipo de Checklist
                   </label>
-                  <div style={{ display: 'flex', gap: 8 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                     {[
-                      { val: 'veiculo', label: '🚗 Veículo', icon: '🚗' },
-                      { val: 'servico', label: '⚙️ Serviço', icon: '⚙️' }
+                      { val: 'veiculo', label: 'Veículo', icon: '🚗' },
+                      { val: 'servico', label: 'Serviço', icon: '⚙' }
                     ].map(opt => (
                       <button
                         key={opt.val}
                         type="button"
                         onClick={() => setForm(f => ({ ...f, tipo: opt.val }))}
                         style={{
-                          flex: 1,
-                          padding: '8px 12px',
-                          border: form.tipo === opt.val ? '2px solid #F97316' : '1px solid #d1d5db',
-                          background: form.tipo === opt.val ? '#fff7ed' : '#fff',
-                          borderRadius: 6,
+                          padding: '12px',
+                          border: form.tipo === opt.val ? '2px solid var(--brand)' : '1.5px solid var(--gray-200)',
+                          background: form.tipo === opt.val ? '#e8eef6' : '#fff',
+                          borderRadius: 8,
                           cursor: 'pointer',
-                          fontSize: 12,
+                          fontSize: 13,
                           fontWeight: 600,
-                          color: form.tipo === opt.val ? '#F97316' : '#6b7280'
+                          color: form.tipo === opt.val ? 'var(--brand)' : 'var(--gray-600)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          gap: 6,
+                          transition: 'all 0.2s'
+                        }}
+                        onMouseEnter={e => {
+                          if (form.tipo !== opt.val) {
+                            e.target.style.borderColor = 'var(--gray-300)';
+                          }
+                        }}
+                        onMouseLeave={e => {
+                          if (form.tipo !== opt.val) {
+                            e.target.style.borderColor = 'var(--gray-200)';
+                          }
                         }}
                       >
-                        {opt.icon} {opt.label.split(' ')[1]}
+                        <span style={{ fontSize: 24 }}>{opt.icon}</span>
+                        {opt.label}
                       </button>
                     ))}
                   </div>
                 </div>
 
                 {/* Status Inicial */}
-                <div className="form-group full" style={{ marginBottom: 14 }}>
-                  <label style={{ fontSize: 12, fontWeight: 600 }}>Status Inicial</label>
+                <div>
+                  <label style={{ 
+                    display: 'block',
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: 'var(--gray-700)',
+                    marginBottom: 8
+                  }}>
+                    Status Inicial
+                  </label>
                   <select
                     value={form.status_inicial}
                     onChange={e => setForm(f => ({ ...f, status_inicial: e.target.value }))}
                     style={{
                       width: '100%',
-                      padding: '8px 10px',
-                      border: '1px solid #d1d5db',
-                      borderRadius: 6,
-                      fontSize: 13
+                      padding: '10px 14px',
+                      border: '1.5px solid var(--gray-200)',
+                      borderRadius: 8,
+                      fontSize: 13,
+                      fontWeight: 500,
+                      cursor: 'pointer',
+                      appearance: 'none',
+                      background: '#fff url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'12\' height=\'12\' viewBox=\'0 0 12 12\'%3E%3Cpath fill=\'%239ca3af\' d=\'M10.293 3.293L6 7.586 1.707 3.293A1 1 0 00.293 4.707l5 5a1 1 0 001.414 0l5-5a1 1 0 10-1.414-1.414z\'/%3E%3C/svg%3E") no-repeat right 14px center'
                     }}
                   >
                     <option value="ativo">🟢 Ativo</option>
-                    <option value="inativo">🔴 Inativo</option>
+                    <option value="inativo">⚪ Inativo</option>
                   </select>
                 </div>
 
                 {/* Descrição */}
-                <div className="form-group full">
-                  <label style={{ fontSize: 12, fontWeight: 600 }}>Descrição (opcional)</label>
+                <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
+                  <label style={{ 
+                    display: 'block',
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: 'var(--gray-700)',
+                    marginBottom: 8
+                  }}>
+                    Descrição (opcional)
+                  </label>
                   <textarea
                     value={form.descricao}
                     onChange={e => setForm(f => ({ ...f, descricao: e.target.value }))}
-                    placeholder="Adicione uma descrição..."
+                    placeholder="Adicione uma descrição para este checklist..."
                     maxLength={500}
                     style={{
-                      width: '100%',
-                      minHeight: 80,
-                      padding: '8px 10px',
-                      border: '1px solid #d1d5db',
-                      borderRadius: 6,
+                      flex: 1,
+                      minHeight: 100,
+                      padding: '10px 14px',
+                      border: '1.5px solid var(--gray-200)',
+                      borderRadius: 8,
                       fontSize: 13,
                       fontFamily: 'inherit',
-                      resize: 'vertical'
+                      resize: 'vertical',
+                      lineHeight: 1.5
                     }}
                   />
-                  <div style={{ fontSize: 11, color: '#9ca3af', textAlign: 'right', marginTop: 4 }}>
+                  <div style={{ 
+                    fontSize: 11, 
+                    color: 'var(--gray-400)', 
+                    textAlign: 'right', 
+                    marginTop: 6 
+                  }}>
                     {form.descricao.length}/500
                   </div>
                 </div>
@@ -511,11 +791,42 @@ export default function Checklists() {
             </div>
 
             {/* Footer com botões */}
-            <div className="form-actions" style={{ display: 'flex', gap: 10, justifyContent: 'flex-end', borderTop: '1px solid #e5e7eb', padding: '14px 20px' }}>
-              <button type="button" className="btn btn-outline" onClick={fecharModal}>
+            <div style={{ 
+              padding: '16px 24px',
+              borderTop: '1px solid var(--gray-200)',
+              display: 'flex',
+              gap: 10,
+              justifyContent: 'flex-end',
+              flexShrink: 0,
+              background: 'var(--gray-50)'
+            }}>
+              <button 
+                type="button" 
+                className="btn btn-outline" 
+                onClick={fecharModal}
+                style={{
+                  padding: '10px 20px',
+                  fontSize: 13,
+                  fontWeight: 600
+                }}
+              >
                 Cancelar
               </button>
-              <button type="button" className="btn btn-primary" onClick={salvar} style={{ background: '#F97316', borderColor: '#F97316' }}>
+              <button 
+                type="button" 
+                className="btn btn-primary" 
+                onClick={salvar}
+                style={{
+                  padding: '10px 24px',
+                  fontSize: 13,
+                  fontWeight: 600,
+                  background: 'var(--accent)',
+                  borderColor: 'var(--accent)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 8
+                }}
+              >
                 💾 Salvar Checklist
               </button>
             </div>
