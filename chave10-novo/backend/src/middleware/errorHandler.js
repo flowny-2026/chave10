@@ -147,13 +147,24 @@ function blockUnusedMethods(req, res, next) {
 /**
  * Middleware que valida Content-Type para requisições com body.
  * POST, PUT e PATCH devem enviar application/json.
- * Exceção: OPTIONS (CORS preflight) — passa sempre.
+ * Exceção RESTRITA: multipart/form-data permitido APENAS em POST /api/app/checklists/{id}/fotos
  */
 function requireJsonContentType(req, res, next) {
   const methodsWithBody = ['POST', 'PUT', 'PATCH'];
   if (!methodsWithBody.includes(req.method)) return next();
 
   const contentType = req.headers['content-type'] || '';
+  
+  // Exceção restrita: multipart/form-data APENAS para upload de fotos
+  const isChecklistFotoUpload = req.method === 'POST' && 
+                                /^\/api\/app\/checklists\/\d+\/fotos$/.test(req.path);
+
+  
+  if (isChecklistFotoUpload && contentType.includes('multipart/form-data')) {
+    return next();
+  }
+  
+  // Todas as outras rotas exigem application/json
   if (!contentType.includes('application/json')) {
     return res.status(415).json({
       error: 'Content-Type deve ser application/json',

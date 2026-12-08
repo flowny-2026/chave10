@@ -14,6 +14,7 @@
     "migrate:approval": "node src/migrations/run-migrations.js"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.38.0",
     "axios": "^1.6.0",
     "bcryptjs": "^2.4.3",
     "compression": "^1.7.4",
@@ -24,7 +25,9 @@
     "google-auth-library": "^10.6.2",
     "helmet": "^7.1.0",
     "jsonwebtoken": "^9.0.2",
-    "pg": "^8.20.0"
+    "multer": "^1.4.5-lts.1",
+    "pg": "^8.20.0",
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "nodemon": "^3.1.0"

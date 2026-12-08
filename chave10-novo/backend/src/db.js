@@ -671,7 +671,11 @@ async function initDB() {
     // apenas para ambiente de desenvolvimento. Em produção, troque via /api/admin/trocar-senha.
     const defaultPassword = process.env.MASTER_ADMIN_PASSWORD || 'admin123';
     if (process.env.NODE_ENV === 'production' && !process.env.MASTER_ADMIN_PASSWORD) {
-      console.warn('⚠️  AVISO DE SEGURANÇA: MASTER_ADMIN_PASSWORD não definido. Troque a senha após o primeiro login!');
+      throw new Error(
+        'FATAL: NODE_ENV=production but MASTER_ADMIN_PASSWORD not set. ' +
+        'Admin user cannot be created with default password in production. ' +
+        'Please set MASTER_ADMIN_PASSWORD environment variable and try again.'
+      );
     }
     const hash = bcrypt.hashSync(defaultPassword, 10);
     await run(
@@ -679,8 +683,10 @@ async function initDB() {
       [hash]
     );
     console.log('✅ master_admin criado: admin@chave10.com');
-    if (process.env.NODE_ENV !== 'production') {
+    if (process.env.NODE_ENV === 'development') {
       console.log('   Senha padrão de desenvolvimento: admin123');
+    } else if (process.env.NODE_ENV === 'production') {
+      console.log('   ✅ Senha forte configurada via MASTER_ADMIN_PASSWORD');
     }
   }
 

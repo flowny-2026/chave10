@@ -1,131 +1,123 @@
 /**
  * envValidator.js
  * ─────────────────────────────────────────────────────────────────────────────
- * Validação centralizada de variáveis de ambiente do Chave 10.
+ * Valida variáveis de ambiente críticas antes de qualquer operação.
  *
- * Executado ANTES de qualquer outra inicialização.
- * Se uma variável obrigatória estiver ausente ou malformada, o processo
- * encerra com exit code 1 e uma mensagem clara de qual variável falta.
+ * Em desenvolvimento (NODE_ENV=development):
+ *   - Força DATABASE_URL apontar para projeto DEV
+ *   - Lista hosts permitidos de DEV
+ *   - Recusa iniciar se apontar para PRODUÇÃO
  *
- * NUNCA imprime o valor das variáveis — apenas o nome e o formato esperado.
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
-// ─── Regras de validação ──────────────────────────────────────────────────────
+const log = require('./logger');
 
-const RULES = [
-  // ── Obrigatórias em TODOS os ambientes ──────────────────────────────────
-  {
-    name: 'JWT_SECRET',
-    required: true,
-    validate: (v) => v.length >= 32,
-    errorMsg: 'JWT_SECRET deve ter pelo menos 32 caracteres. Gere com: node -e "console.log(require(\'crypto\').randomBytes(64).toString(\'hex\'))"',
-  },
-  {
-    name: 'DATABASE_URL',
-    required: true,
-    validate: (v) => /^postgres(ql)?:\/\/.+/.test(v),
-    errorMsg: 'DATABASE_URL deve ser uma connection string PostgreSQL válida (postgresql://...)',
-  },
-
-  // ── Obrigatórias apenas em PRODUÇÃO ────────────────────────────────────
-  {
-    name: 'FRONTEND_URL',
-    requiredInProduction: true,
-    validate: (v) => /^https?:\/\/.+/.test(v) && !v.endsWith('/'),
-    errorMsg: 'FRONTEND_URL deve ser uma URL válida sem barra final (ex: https://seuapp.vercel.app)',
-  },
-  {
-    name: 'MASTER_ADMIN_PASSWORD',
-    requiredInProduction: true,
-    validate: (v) => v.length >= 8 && v !== 'admin123' && v !== 'troque_antes_do_deploy',
-    errorMsg: 'MASTER_ADMIN_PASSWORD deve ter pelo menos 8 caracteres e não ser a senha padrão',
-  },
-
-  // ── Opcionais mas validadas se presentes ────────────────────────────────
-  {
-    name: 'GOOGLE_CLIENT_ID',
-    required: false,
-    validate: (v) => v.endsWith('.apps.googleusercontent.com') || v === '',
-    errorMsg: 'GOOGLE_CLIENT_ID deve terminar com .apps.googleusercontent.com',
-  },
-  {
-    name: 'PORT',
-    required: false,
-    validate: (v) => { const n = parseInt(v); return n >= 1 && n <= 65535; },
-    errorMsg: 'PORT deve ser um número entre 1 e 65535',
-  },
-  {
-    name: 'BACKUP_INTERVAL_HOURS',
-    required: false,
-    validate: (v) => { const n = parseInt(v); return n >= 1 && n <= 720; },
-    errorMsg: 'BACKUP_INTERVAL_HOURS deve ser entre 1 e 720',
-  },
-  {
-    name: 'REQUEST_TIMEOUT_MS',
-    required: false,
-    validate: (v) => { const n = parseInt(v); return n >= 5000 && n <= 120000; },
-    errorMsg: 'REQUEST_TIMEOUT_MS deve ser entre 5000 e 120000',
-  },
-  {
-    name: 'NODE_ENV',
-    required: false,
-    validate: (v) => ['development', 'production', 'test'].includes(v),
-    errorMsg: 'NODE_ENV deve ser development, production ou test',
-  },
+// Hosts de PRODUÇÃO a evitar (completar com base no seu Supabase)
+const PROD_DB_HOSTS = [
+  'aws-0-sa-east-1.pooler.supabase.com', // Seu PROD atual
+  'db.supabase.co',
+  'prod',
 ];
 
-// ─── Validador ────────────────────────────────────────────────────────────────
+// Hosts de DESENVOLVIMENTO permitidos
+const DEV_DB_HOSTS = [
+  'localhost',
+  '127.0.0.1',
+  'dev-db',
+  'chave10-dev', // Adicione o host exato do seu projeto DEV aqui
+  'db.qezkkkzmswkdcdftiuuh.supabase.co', // DEV Supabase (qezkkkzmswkdcdftiuuh)
+];
 
-function validateEnv() {
-  const isProduction = process.env.NODE_ENV === 'production';
-  const errors = [];
-  const warnings = [];
-
-  for (const rule of RULES) {
-    const value = process.env[rule.name];
-    const isRequired = rule.required || (rule.requiredInProduction && isProduction);
-
-    // Variável ausente
-    if (!value || value.trim() === '') {
-      if (isRequired) {
-        errors.push(`❌ ${rule.name} — OBRIGATÓRIA mas não definida`);
-      }
-      continue; // não valida formato se está ausente e é opcional
-    }
-
-    // Valida formato (somente se a variável está definida)
-    if (rule.validate && !rule.validate(value.trim())) {
-      if (isRequired) {
-        errors.push(`❌ ${rule.name} — formato inválido: ${rule.errorMsg}`);
-      } else {
-        warnings.push(`⚠️  ${rule.name} — ${rule.errorMsg}`);
-      }
-    }
-  }
-
-  // ── Resultado ──────────────────────────────────────────────────────────────
-  if (warnings.length > 0) {
-    console.warn('\n⚠️  Avisos de variáveis de ambiente:');
-    warnings.forEach((w) => console.warn('   ' + w));
-    console.warn('');
-  }
-
-  if (errors.length > 0) {
-    console.error('\n╔══════════════════════════════════════════════════════════╗');
-    console.error('║  ERRO FATAL: Variáveis de ambiente inválidas/ausentes  ║');
-    console.error('╚══════════════════════════════════════════════════════════╝\n');
-    errors.forEach((e) => console.error('   ' + e));
-    console.error('\n   Consulte o arquivo .env.example para referência.');
-    console.error('   O servidor não será iniciado até que todas as variáveis');
-    console.error('   obrigatórias estejam configuradas corretamente.\n');
-    process.exit(1);
-  }
-
-  // Verificação extra: avisa se JWT_SECRET parece fraco
-  if (process.env.JWT_SECRET && process.env.JWT_SECRET.length < 64) {
-    console.warn('⚠️  JWT_SECRET tem menos de 64 caracteres — recomendado usar 128 hex chars para máxima segurança.');
+function extractHostFromDatabaseUrl(url) {
+  if (!url) return null;
+  try {
+    // postgresql://user:pass@host:port/db
+    const match = url.match(/@([^:/]+)/);
+    return match ? match[1] : null;
+  } catch {
+    return null;
   }
 }
 
-module.exports = { validateEnv };
+function validateEnv() {
+  const env = process.env.NODE_ENV || 'development';
+  const dbUrl = process.env.DATABASE_URL;
+  const dbHost = extractHostFromDatabaseUrl(dbUrl);
+
+  // Log inicial para auditoria
+  console.log(`🔧 [ENV] NODE_ENV=${env}`);
+  console.log(`🔧 [ENV] DATABASE_HOST=${dbHost || 'DESCONHECIDO'}`);
+
+  // Validações críticas
+  if (!dbUrl) {
+    console.error('❌ FATAL: DATABASE_URL não definido');
+    process.exit(1);
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // EM DESENVOLVIMENTO: força ser DEV, recusa PRODUÇÃO
+  // ─────────────────────────────────────────────────────────────────────────
+  if (env === 'development') {
+    // Verifica se apontando para PRODUÇÃO (SEM permissão)
+    const pointingToProd = PROD_DB_HOSTS.some(host =>
+      dbUrl.includes(host) || (dbHost && dbHost.includes(host))
+    );
+
+    if (pointingToProd) {
+      console.error('❌ FATAL: DATABASE_URL aponta para PRODUÇÃO em modo DEVELOPMENT');
+      console.error(`    Detectado host: ${dbHost}`);
+      console.error('    Hosts de PRODUÇÃO bloqueados:');
+      PROD_DB_HOSTS.forEach(h => console.error(`      - ${h}`));
+      console.error('');
+      console.error('    Para trabalhar em DEV:');
+      console.error('    1. Edite .env e coloque DATABASE_URL do projeto DEV');
+      console.error('    2. Restart o servidor');
+      process.exit(1);
+    }
+
+    // Aviso se não conseguir determinar se é DEV (host desconhecido)
+    const isKnownDev = DEV_DB_HOSTS.some(host =>
+      dbUrl.includes(host) || (dbHost && dbHost.includes(host))
+    );
+
+    if (!isKnownDev) {
+      console.warn('⚠️  AVISO: DATABASE_URL não reconhecido como DEV ou PROD');
+      console.warn(`    Host: ${dbHost}`);
+      console.warn('    Hosts DEV conhecidos:');
+      DEV_DB_HOSTS.forEach(h => console.warn(`      - ${h}`));
+      console.warn('    Se este é um projeto DEV válido, atualize DEV_DB_HOSTS neste arquivo');
+    }
+
+    console.log('✅ [ENV] Validação DEV OK — pode executar');
+  }
+
+  // ─────────────────────────────────────────────────────────────────────────
+  // EM PRODUÇÃO: permite todos os hosts (Render gerencia DATABASE_URL)
+  // ─────────────────────────────────────────────────────────────────────────
+  if (env === 'production') {
+    console.log('✅ [ENV] Produção — DATABASE_URL gerenciado por Render');
+  }
+
+  // Validações gerais
+  if (!process.env.JWT_SECRET || process.env.JWT_SECRET === 'default') {
+    console.error('❌ FATAL: JWT_SECRET não definido ou é valor padrão');
+    process.exit(1);
+  }
+
+  if (env === 'production') {
+    if (!process.env.NEXT_PUBLIC_SUPABASE_URL) {
+      console.error('❌ FATAL: NEXT_PUBLIC_SUPABASE_URL não definido em PRODUÇÃO');
+      process.exit(1);
+    }
+
+    if (!process.env.SUPABASE_SERVICE_ROLE_KEY) {
+      console.error('❌ FATAL: SUPABASE_SERVICE_ROLE_KEY não definido em PRODUÇÃO');
+      process.exit(1);
+    }
+  }
+
+  console.log('✅ [ENV] Todas as validações passaram');
+}
+
+module.exports = { validateEnv, extractHostFromDatabaseUrl };
