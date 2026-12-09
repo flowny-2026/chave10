@@ -14,7 +14,9 @@ const pool = new Pool({
   // Otimização: limita conexões para não estourar o plano free
   max: 10,                    // máx 10 conexões simultâneas (free tier suporta ~20)
   idleTimeoutMillis: 30000,   // fecha conexão ociosa após 30s
-  connectionTimeoutMillis: 5000, // timeout de 5s para conectar
+  connectionTimeoutMillis: 10000, // timeout de 10s para conectar (aumentado)
+  // Força IPv4 apenas — evita problemas de DNS com IPv6 no Render
+  family: 4,
 });
 
 // Helper: executa query e retorna rows
