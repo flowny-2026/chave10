@@ -11,8 +11,37 @@ initErrorMonitor();
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
 
+// ═══════════════════════════════════════════════════════════════════════════════
+// 🚨 TRAVA: Em modo DEV, a API_URL não pode ser de produção
+// ═══════════════════════════════════════════════════════════════════════════════
+if (import.meta.env.DEV) {
+  const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
+  if (apiUrl.includes('onrender.com') || apiUrl.includes('vercel.app')) {
+    const errorMsg = `
+❌ ERRO DE CONFIGURAÇÃO EM DEV
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+API_URL está apontando para PRODUÇÃO: ${apiUrl}
+
+Em modo desenvolvimento (npm run dev), a API deve ser:
+  http://localhost:3001/api
+
+Solução:
+1. Verifique .env.development (deve ter VITE_API_URL=http://localhost:3001/api)
+2. Se usou .env.local recentemente, delete-o ou atualize-o
+3. Reinicie: npm run dev
+
+Este app NÃO será carregado até corrigir.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+    `;
+    console.error(errorMsg);
+    document.body.innerHTML = `<pre style="color: red; font-family: monospace; white-space: pre-wrap; padding: 20px; background: #1a1a1a; line-height: 1.6">${errorMsg}</pre>`;
+    throw new Error('DEV mode pointing to PRODUCTION API — stopped');
+  }
+}
+
 // Registra o Service Worker para habilitar PWA e notificações
-if ('serviceWorker' in navigator) {
+// 🚫 EM DEV, o SW é desativado para evitar servir versão antiga em cache
+if ('serviceWorker' in navigator && !import.meta.env.DEV) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js')
       .then(reg => {
@@ -41,6 +70,17 @@ if ('serviceWorker' in navigator) {
         window.location.href = event.data.url;
       }
     });
+  });
+} else if (import.meta.env.DEV && 'serviceWorker' in navigator) {
+  // Em DEV, desregistra qualquer SW anterior para evitar cache servindo versão antiga
+  navigator.serviceWorker.getRegistrations().then(registrations => {
+    registrations.forEach(reg => {
+      reg.unregister().then(() => {
+        console.log('🗑️ SW desregistrado em DEV mode para permitir live reload');
+      });
+    });
+  }).catch(() => {
+    // Silencioso se não houver registrations
   });
 }
 

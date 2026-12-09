@@ -1,8 +1,44 @@
+import React from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import Layout from './components/Layout';
 import { getFromStorage, api } from './api';
 import PWAInstallBanner from './components/PWAInstallBanner';
+
+// Error Boundary para capturar erros de React
+class ErrorBoundary extends React.Component {
+  constructor(props) {
+    super(props);
+    this.state = { hasError: false, error: null };
+  }
+  
+  static getDerivedStateFromError(error) {
+    return { hasError: true, error };
+  }
+  
+  componentDidCatch(error, errorInfo) {
+    console.error('❌ React Error Boundary:', error, errorInfo);
+  }
+  
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div style={{ padding: '20px', color: 'red', fontFamily: 'monospace', background: '#000' }}>
+          <h2>❌ Erro na aplicação</h2>
+          <pre style={{ whiteSpace: 'pre-wrap' }}>
+            {this.state.error?.toString()}
+            {'\n\n'}
+            Verifique o console (F12) para mais detalhes.
+          </pre>
+          <button onClick={() => window.location.reload()} style={{ padding: '10px 20px', cursor: 'pointer' }}>
+            Recarregar
+          </button>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 // Páginas públicas — carregadas imediatamente
 import Landing from './pages/Landing';
@@ -68,7 +104,7 @@ function PageLoader() {
  */
 function SWUpdateManager() {
   useEffect(() => {
-    if (!('serviceWorker' in navigator)) return;
+    if (!('serviceWorker' in navigator) || import.meta.env.DEV) return;
 
     // Captura erros de módulos dinâmicos que falharam por SW desatualizado
     // e força um reload limpando caches
@@ -326,8 +362,9 @@ export default function App() {
     <BrowserRouter>
       <SessionCleaner />
       <SWUpdateManager />
-      <Suspense fallback={<PageLoader />}>
-        <Routes>
+      <ErrorBoundary>
+        <Suspense fallback={<PageLoader />}>
+          <Routes>
           <Route path="/" element={<Landing />} />
           <Route path="/diag" element={<Diag />} />
           <Route path="/politica-privacidade" element={<PoliticaPrivacidade />} />
@@ -382,6 +419,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
+      </ErrorBoundary>
     </BrowserRouter>
   );
 }

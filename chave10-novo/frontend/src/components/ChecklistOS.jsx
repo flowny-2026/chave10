@@ -1,5 +1,14 @@
 import { useState, useEffect } from 'react';
 import { api } from '../api';
+import { ChecklistFotoUploader } from './ChecklistFotoUploader.jsx';
+
+const STATUS_OPTIONS = [
+  { value: '', label: 'Sem status' },
+  { value: 'OK', label: '✅ OK' },
+  { value: 'ATENCAO', label: '⚠️ ATENÇÃO' },
+  { value: 'DEFEITO', label: '❌ DEFEITO' },
+  { value: 'NAO_APLICA', label: '➖ NÃO APLICA' },
+];
 
 export default function ChecklistOS({ osId, segmento }) {
   const [checklist, setChecklist] = useState(null);
@@ -40,7 +49,14 @@ export default function ChecklistOS({ osId, segmento }) {
     
     try {
       const itens = Array.isArray(modelo.itens) 
-        ? modelo.itens.map(i => ({ ...i, concluido: false, foto: null, observacao: '' }))
+        ? modelo.itens.map(i => ({ 
+            ...i, 
+            concluido: false, 
+            foto: null, 
+            observacao: '',
+            item_key: crypto.randomUUID(), // Gera UUID na importação
+            status: '', // Status padrão vazio
+          }))
         : [];
 
       if (checklist?.id) {
@@ -71,6 +87,12 @@ export default function ChecklistOS({ osId, segmento }) {
   function atualizarObservacao(idx, obs) {
     const novoItens = [...(checklist?.itens || [])];
     novoItens[idx].observacao = obs;
+    setChecklist(prev => ({ ...prev, itens: novoItens }));
+  }
+
+  function atualizarStatus(idx, status) {
+    const novoItens = [...(checklist?.itens || [])];
+    novoItens[idx].status = status;
     setChecklist(prev => ({ ...prev, itens: novoItens }));
   }
 
@@ -254,10 +276,39 @@ export default function ChecklistOS({ osId, segmento }) {
                     fontSize: 14,
                     fontWeight: 600,
                     textDecoration: item.concluido ? 'line-through' : 'none',
-                    color: item.concluido ? '#6b7280' : '#1f2937'
+                    color: item.concluido ? '#6b7280' : '#1f2937',
+                    flex: 1
                   }}>
                     {item.nome}
                   </span>
+                </div>
+
+                {/* Status dropdown */}
+                <div style={{ marginBottom: 10 }}>
+                  <label style={{ fontSize: 12, color: '#6b7280', display: 'block', marginBottom: 4 }}>
+                    Status:
+                  </label>
+                  <select
+                    value={item.status || ''}
+                    onChange={(e) => atualizarStatus(idx, e.target.value)}
+                    style={{
+                      width: '100%',
+                      padding: '8px 10px',
+                      border: '1px solid #d1d5db',
+                      borderRadius: 6,
+                      fontSize: 13,
+                      fontFamily: 'inherit',
+                      cursor: 'pointer',
+                      background: '#fff',
+                      color: '#1f2937'
+                    }}
+                  >
+                    {STATUS_OPTIONS.map(opt => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 {/* Observação */}
@@ -278,69 +329,12 @@ export default function ChecklistOS({ osId, segmento }) {
                   }}
                 />
 
-                {/* Upload de foto */}
-                <div style={{ marginBottom: 10 }}>
-                  {item.foto ? (
-                    <div style={{ position: 'relative', display: 'inline-block' }}>
-                      <img
-                        src={item.foto}
-                        alt={item.nome}
-                        style={{
-                          maxWidth: '100%',
-                          maxHeight: 180,
-                          borderRadius: 6,
-                          border: '2px solid #16a34a'
-                        }}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const novoItens = [...itens];
-                          novoItens[idx].foto = null;
-                          setChecklist(prev => ({ ...prev, itens: novoItens }));
-                        }}
-                        style={{
-                          position: 'absolute',
-                          top: -10,
-                          right: -10,
-                          background: '#dc2626',
-                          color: '#fff',
-                          border: 'none',
-                          borderRadius: '50%',
-                          width: 28,
-                          height: 28,
-                          cursor: 'pointer',
-                          fontSize: 16,
-                          fontWeight: 700
-                        }}
-                      >
-                        ✕
-                      </button>
-                    </div>
-                  ) : (
-                    <label style={{
-                      display: 'block',
-                      padding: 10,
-                      border: '2px dashed #d1d5db',
-                      borderRadius: 6,
-                      textAlign: 'center',
-                      cursor: uploadando[idx] ? 'default' : 'pointer',
-                      background: uploadando[idx] ? '#f9fafb' : '#fff',
-                      opacity: uploadando[idx] ? 0.6 : 1
-                    }}>
-                      <input
-                        type="file"
-                        accept="image/*"
-                        onChange={(e) => handleFotoUpload(idx, e.target.files?.[0])}
-                        disabled={uploadando[idx]}
-                        style={{ display: 'none' }}
-                      />
-                      <span style={{ fontSize: 13, color: '#6b7280' }}>
-                        {uploadando[idx] ? 'Enviando...' : '📸 Clique para adicionar foto'}
-                      </span>
-                    </label>
-                  )}
-                </div>
+                {/* ChecklistFotoUploader para este item */}
+                <ChecklistFotoUploader
+                  checklistId={checklist.id}
+                  itemKey={item.item_key}
+                  itemId={item.id}
+                />
               </div>
             ))}
           </div>

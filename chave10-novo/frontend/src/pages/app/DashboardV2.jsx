@@ -238,6 +238,11 @@ export default function DashboardV2() {
 
   return (
     <div>
+      {/* Debug: show loading state */}
+      {loading && <div style={{ padding: '20px', color: '#fff' }}>⏳ Carregando dashboard...</div>}
+      {!loading && !data && <div style={{ padding: '20px', color: '#fff' }}>⚠️ Erro ao carregar dados. Tente recarregar a página.</div>}
+      {!loading && data && (
+        <>
       {showWelcome && <WelcomeModal onStartTour={startTour} onSkip={skipTour} />}
       {tourActive && <OnboardingTour isActive={tourActive} currentStep={currentStep} onNext={nextStep} onPrev={prevStep} onEnd={endTour} />}
 
@@ -706,6 +711,8 @@ export default function DashboardV2() {
             </div>
           </div>
         </div>
+      )}
+      </>
       )}
     </div>
   );

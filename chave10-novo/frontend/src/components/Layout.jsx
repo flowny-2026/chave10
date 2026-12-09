@@ -475,7 +475,7 @@ function UserDropdown({ user, onLogout }) {
         <div className="topbar-avatar">{user?.nome?.[0]?.toUpperCase() || 'U'}</div>
         <div className="topbar-user-info">
           <span className="topbar-user-name">{user?.nome || 'Usuário'}</span>
-          <span className="topbar-user-role">{user?.perfil === 'master_admin' ? 'Administrador' : user?.perfil === 'funcionario' ? 'Funcionário' : user?.perfil === 'mecanico' ? t.mecanico : 'Gerente'}</span>
+          <span className="topbar-user-role">{user?.perfil === 'master_admin' ? 'Administrador' : user?.perfil === 'funcionario' ? 'Funcionário' : user?.perfil === 'mecanico' ? 'Mecânico' : 'Gerente'}</span>
         </div>
         <svg style={{ marginLeft: 4, color: 'var(--gray-400)', flexShrink: 0 }} width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
       </button>
@@ -485,7 +485,7 @@ function UserDropdown({ user, onLogout }) {
             <div className="udrop-avatar">{user?.nome?.[0]?.toUpperCase() || 'U'}</div>
             <div>
               <div className="udrop-name">{user?.nome}</div>
-              <div className="udrop-role">{user?.perfil === 'master_admin' ? 'Administrador' : user?.perfil === 'funcionario' ? 'Funcionário · oficina' : user?.perfil === 'mecanico' ? `${t.mecanico} · oficina` : 'Gerente · oficina'}</div>
+              <div className="udrop-role">{user?.perfil === 'master_admin' ? 'Administrador' : user?.perfil === 'funcionario' ? 'Funcionário · oficina' : user?.perfil === 'mecanico' ? `Mecânico · oficina` : 'Gerente · oficina'}</div>
             </div>
           </div>
           <div className="udrop-divider" />

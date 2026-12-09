@@ -15,7 +15,7 @@
  * ─────────────────────────────────────────────────────────────────────────────
  */
 
-const MAX_DIMENSION = 800;
+const MAX_DIMENSION = 800; // Padrão para compatibilidade com uploads existentes
 const QUALITY       = 0.70;
 const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB original (antes de comprimir)
 
@@ -27,8 +27,8 @@ const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5MB original (antes de comprimir)
  * @returns {Promise<{ dataUrl, width, height, sizeBytes, originalSize }>}
  */
 export function compressImage(file, opts = {}) {
-  const maxDim  = opts.maxDimension || MAX_DIMENSION;
-  const quality = opts.quality || QUALITY;
+  const maxDim  = opts.maxDimension !== undefined ? opts.maxDimension : MAX_DIMENSION;
+  const quality = opts.quality !== undefined ? opts.quality : QUALITY;
 
   return new Promise((resolve, reject) => {
     if (!file || !file.type.startsWith('image/')) {
