@@ -659,11 +659,22 @@ async function jobDbHealth() {
   }
 }
 
-initDB()
-  .then(async () => {
-    app.listen(PORT, () =>
-      console.log(`✅ Chave 10 backend rodando na porta ${PORT} [${process.env.NODE_ENV || 'development'}]`)
-    );
+// ── INICIALIZAÇÃO NÃO-BLOQUEANTE ─────────────────────────────────────────
+// Backend sobe mesmo se o banco falhar na primeira tentativa.
+// Útil para deploys em produção onde a rede/DB pode estar temporariamente indisponível.
+
+const PORT_NUM = parseInt(PORT) || 3001;
+const server = app.listen(PORT_NUM, () => {
+  console.log(`✅ Chave 10 backend rodando na porta ${PORT_NUM} [${process.env.NODE_ENV || 'development'}]`);
+});
+
+// Inicializa banco em background (não bloqueia o startup)
+(async () => {
+  try {
+    await initDB();
+    console.log('✅ Banco PostgreSQL inicializado');
+    
+    // Jobs só rodam APÓS o banco estar pronto
     await jobAtualizarVencidos();
     setInterval(jobAtualizarVencidos, 60 * 60 * 1000);
 
@@ -675,8 +686,9 @@ initDB()
 
     const backupInterval = parseInt(process.env.BACKUP_INTERVAL_HOURS) || 24;
     scheduleBackup(backupInterval);
-  })
-  .catch(err => {
-    console.error('❌ Erro ao inicializar banco:', err);
-    process.exit(1);
-  });
+  } catch (err) {
+    console.error('❌ Erro ao inicializar banco:', err.message);
+    console.error('⚠️  Backend está rodando, mas o banco está indisponível.');
+    console.error('⚠️  Requisições de API falharão até a reconexão.');
+  }
+})();
