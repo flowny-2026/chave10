@@ -1,0 +1,613 @@
+-- ============================================================================
+-- CHAVE 10 — Inicialização do Banco PostgreSQL/Supabase
+-- ============================================================================
+-- Este arquivo contém TODAS as tabelas necessárias para o backend rodando.
+-- Copie o conteúdo, abra https://supabase.co → seu projeto → SQL Editor,
+-- cole lá e execute.
+--
+-- IMPORTANTE:
+-- 1. Todas as queries usam CREATE TABLE IF NOT EXISTS — idempotentes
+-- 2. Nenhum dado é destruído se a tabela já existir
+-- 3. Pode rodar quantas vezes quiser sem erro
+-- ============================================================================
+
+-- ── TABELAS PRINCIPAIS ───────────────────────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS oficinas (
+  id SERIAL PRIMARY KEY,
+  nome TEXT NOT NULL,
+  responsavel TEXT,
+  telefone TEXT,
+  email TEXT UNIQUE NOT NULL,
+  plano TEXT DEFAULT 'mensal',
+  status_assinatura TEXT DEFAULT 'pending' CHECK(status_assinatura IN ('active','pending','overdue','blocked')),
+  data_vencimento TEXT,
+  data_criacao TEXT DEFAULT CURRENT_DATE,
+  observacoes TEXT,
+  logo TEXT,
+  endereco TEXT,
+  whatsapp TEXT,
+  segmento TEXT DEFAULT 'oficina_mecanica',
+  meta_mensal REAL DEFAULT 0,
+  indicado_por_codigo TEXT,
+  garantia_padrao_dias INTEGER DEFAULT 90,
+  garantia_padrao_condicoes TEXT,
+  repassar_taxa_cliente BOOLEAN NOT NULL DEFAULT false,
+  recebimento_cartao TEXT NOT NULL DEFAULT 'proximo_dia',
+  proximo_numero INTEGER NOT NULL DEFAULT 1,
+  require_signature BOOLEAN DEFAULT false,
+  CHECK(recebimento_cartao IN ('mesmo_dia','proximo_dia','agenda_parcelas'))
+);
+
+CREATE TABLE IF NOT EXISTS usuarios (
+  id SERIAL PRIMARY KEY,
+  oficina_id INTEGER REFERENCES oficinas(id) ON DELETE CASCADE,
+  nome TEXT NOT NULL,
+  email TEXT UNIQUE NOT NULL,
+  senha_hash TEXT NOT NULL,
+  perfil TEXT DEFAULT 'funcionario' CHECK(perfil IN ('master_admin','admin_oficina','funcionario','mecanico','indicador')),
+  telefone TEXT,
+  ativo INTEGER DEFAULT 1,
+  ultimo_acesso TEXT
+);
+
+CREATE TABLE IF NOT EXISTS clientes (
+  id SERIAL PRIMARY KEY,
+  oficina_id INTEGER NOT NULL REFERENCES oficinas(id) ON DELETE CASCADE,
+  nome TEXT NOT NULL,
+  telefone TEXT,
+  email TEXT,
+  obs TEXT,
+  endereco TEXT,
+  data_criacao TEXT DEFAULT CURRENT_DATE,
+  data_nascimento TEXT
+);
+
+CREATE TABLE IF NOT EXISTS veiculos (
+  id SERIAL PRIMARY KEY,
+  oficina_id INTEGER NOT NULL REFERENCES oficinas(id) ON DELETE CASCADE,
+  cliente_id INTEGER REFERENCES clientes(id) ON DELETE SET NULL,
+  placa TEXT,
+  modelo TEXT,
+  marca TEXT,
+  ano TEXT,
+  km TEXT
+);
+
+CREATE TABLE IF NOT EXISTS ordens_servico (
+  id SERIAL PRIMARY KEY,
+  oficina_id INTEGER NOT NULL REFERENCES oficinas(id) ON DELETE CASCADE,
+  cliente_id INTEGER REFERENCES clientes(id) ON DELETE SET NULL,
+  veiculo_id INTEGER REFERENCES veiculos(id) ON DELETE SET NULL,
+  descricao TEXT NOT NULL,
+  servicos TEXT,
+  pecas TEXT,
+  pecas_itens TEXT,
+  valor_mo REAL DEFAULT 0,
+  valor_pecas REAL DEFAULT 0,
+  valor REAL DEFAULT 0,
+  status TEXT DEFAULT 'em_andamento' CHECK(status IN ('em_andamento','finalizado','cancelada')),
+  data TEXT DEFAULT CURRENT_DATE,
+  observacao TEXT,
+  numero TEXT,
+  garantia_prazo_dias INTEGER DEFAULT 0,
+  garantia_condicoes TEXT,
+  garantia_data_inicio TEXT,
+  data_conclusao TIMESTAMPTZ,
+  garantia_ativa BOOLEAN NOT NULL DEFAULT false,
+  estoque_baixado BOOLEAN NOT NULL DEFAULT false,
+  token_publico TEXT UNIQUE,
+  os_id INTEGER REFERENCES ordens_servico(id) ON DELETE SET NULL
+);
+
+-- ── TABELAS ETAPA 1: CHECKLISTS ──────────────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS checklist_modelos (
+  id SERIAL PRIMARY KEY,
+  oficina_id INTEGER NOT NULL REFERENCES oficinas(id) ON DELETE CASCADE,
+  segmento TEXT NOT NULL,
+  nome TEXT NOT NULL,
+  categoria TEXT DEFAULT 'Outro',
+  tipo TEXT DEFAULT 'veiculo',
+  status_inicial TEXT DEFAULT 'ativo',
+  descricao TEXT,
+  itens JSONB DEFAULT '[]'::jsonb,
+  ativo INTEGER DEFAULT 1,
+  criado_em TEXT DEFAULT CURRENT_TIMESTAMP,
+  atualizado_em TEXT DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE(oficina_id, segmento, nome)
+);
+
+CREATE TABLE IF NOT EXISTS checklist_os (
+  id SERIAL PRIMARY KEY,
+  os_id INTEGER NOT NULL REFERENCES ordens_servico(id) ON DELETE CASCADE,
+  oficina_id INTEGER NOT NULL REFERENCES oficinas(id) ON DELETE CASCADE,
+  modelo_id INTEGER REFERENCES checklist_modelos(id) ON DELETE SET NULL,
+  itens JSONB DEFAULT '[]'::jsonb,
+  concluido INTEGER DEFAULT 0,
+  criado_em TEXT DEFAULT CURRENT_TIMESTAMP,
+  atualizado_em TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS checklist_itens (
+  id SERIAL PRIMARY KEY,
+  checklist_id INTEGER NOT NULL REFERENCES checklist_os(id) ON DELETE CASCADE,
+  item_key TEXT NOT NULL UNIQUE,
+  descricao TEXT NOT NULL,
+  status TEXT DEFAULT 'pendente' CHECK(status IN ('pendente','ok','nao_ok')),
+  observacao TEXT,
+  foto_id INTEGER,
+  posicao INTEGER DEFAULT 0,
+  criado_em TIMESTAMPTZ DEFAULT NOW(),
+  atualizado_em TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- ── FOTOS: OS e Checklists ──────────────────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS os_fotos (
+  id SERIAL PRIMARY KEY,
+  oficina_id INTEGER NOT NULL REFERENCES oficinas(id) ON DELETE CASCADE,
+  os_id INTEGER NOT NULL REFERENCES ordens_servico(id) ON DELETE CASCADE,
+  veiculo_id INTEGER REFERENCES veiculos(id) ON DELETE SET NULL,
+  titulo TEXT,
+  descricao TEXT,
+  categoria TEXT DEFAULT 'problema',
+  posicao INTEGER DEFAULT 0,
+  imagem_base64 TEXT,
+  storage_url TEXT,
+  mime_type TEXT DEFAULT 'image/jpeg',
+  tamanho_bytes INTEGER,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  criado_por INTEGER REFERENCES usuarios(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS checklist_fotos (
+  id SERIAL PRIMARY KEY,
+  checklist_id INTEGER NOT NULL REFERENCES checklist_os(id) ON DELETE CASCADE,
+  oficina_id INTEGER NOT NULL REFERENCES oficinas(id) ON DELETE CASCADE,
+  item_key TEXT,
+  titulo TEXT,
+  descricao TEXT,
+  storage_url TEXT,
+  storage_path TEXT,
+  mime_type TEXT DEFAULT 'image/jpeg',
+  tamanho_bytes INTEGER,
+  miniatura_url TEXT,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  criado_por INTEGER REFERENCES usuarios(id) ON DELETE SET NULL
+);
+
+-- ── TABELAS AUXILIARES (mantém compatibilidade com backend) ──────────────
+
+CREATE TABLE IF NOT EXISTS pagamentos (
+  id SERIAL PRIMARY KEY,
+  oficina_id INTEGER NOT NULL REFERENCES oficinas(id) ON DELETE CASCADE,
+  valor REAL NOT NULL,
+  data_pagamento TEXT NOT NULL,
+  novo_vencimento TEXT NOT NULL,
+  forma_pagamento TEXT DEFAULT 'pix' CHECK(forma_pagamento IN ('pix','dinheiro','transferencia')),
+  observacao TEXT,
+  confirmado_por TEXT,
+  indicacao_id INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS lembretes (
+  id SERIAL PRIMARY KEY,
+  oficina_id INTEGER NOT NULL REFERENCES oficinas(id) ON DELETE CASCADE,
+  veiculo_id INTEGER REFERENCES veiculos(id) ON DELETE CASCADE,
+  tipo TEXT DEFAULT 'outro',
+  descricao TEXT NOT NULL,
+  data_previsao TEXT,
+  km_previsao TEXT,
+  visto INTEGER DEFAULT 0,
+  criado_em TEXT DEFAULT CURRENT_TIMESTAMP,
+  ultimo_contato TEXT,
+  origem_os_id INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS estoque (
+  id SERIAL PRIMARY KEY,
+  oficina_id INTEGER NOT NULL REFERENCES oficinas(id) ON DELETE CASCADE,
+  nome TEXT NOT NULL,
+  categoria TEXT DEFAULT 'peca',
+  tipo TEXT,
+  marca TEXT,
+  aplicacao TEXT,
+  quantidade INTEGER DEFAULT 0,
+  estoque_min INTEGER DEFAULT 0,
+  preco REAL DEFAULT 0,
+  data_compra TEXT,
+  obs TEXT,
+  codigo_barras TEXT,
+  criado_em TEXT DEFAULT CURRENT_TIMESTAMP,
+  custo REAL DEFAULT 0,
+  margem REAL DEFAULT 0,
+  preco_venda REAL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS despesas (
+  id SERIAL PRIMARY KEY,
+  oficina_id INTEGER NOT NULL REFERENCES oficinas(id) ON DELETE CASCADE,
+  descricao TEXT NOT NULL,
+  categoria TEXT DEFAULT 'Outros',
+  valor REAL NOT NULL,
+  data TEXT NOT NULL,
+  vencimento TEXT,
+  pago INTEGER DEFAULT 0,
+  obs TEXT,
+  criado_em TEXT DEFAULT CURRENT_TIMESTAMP,
+  fornecedor_id INTEGER,
+  categoria_id INTEGER
+);
+
+CREATE TABLE IF NOT EXISTS orcamentos (
+  id SERIAL PRIMARY KEY,
+  oficina_id INTEGER NOT NULL REFERENCES oficinas(id) ON DELETE CASCADE,
+  cliente_id INTEGER REFERENCES clientes(id) ON DELETE SET NULL,
+  veiculo_id INTEGER REFERENCES veiculos(id) ON DELETE SET NULL,
+  numero TEXT,
+  descricao TEXT,
+  servicos TEXT,
+  pecas TEXT,
+  valor_mo REAL DEFAULT 0,
+  valor_pecas REAL DEFAULT 0,
+  desconto REAL DEFAULT 0,
+  status TEXT DEFAULT 'pendente',
+  validade TEXT,
+  obs TEXT,
+  criado_em TEXT DEFAULT CURRENT_TIMESTAMP,
+  pecas_itens TEXT,
+  approval_status TEXT DEFAULT 'pending' CHECK(approval_status IN ('pending','approved','rejected','expired')),
+  approved_at TIMESTAMPTZ,
+  rejected_at TIMESTAMPTZ,
+  rejection_reason TEXT,
+  interativo BOOLEAN DEFAULT false,
+  observacao_problema TEXT,
+  os_id INTEGER REFERENCES ordens_servico(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS agenda (
+  id SERIAL PRIMARY KEY,
+  oficina_id INTEGER NOT NULL REFERENCES oficinas(id) ON DELETE CASCADE,
+  cliente_id INTEGER REFERENCES clientes(id) ON DELETE SET NULL,
+  veiculo_id INTEGER REFERENCES veiculos(id) ON DELETE SET NULL,
+  titulo TEXT NOT NULL,
+  data TEXT NOT NULL,
+  hora TEXT,
+  descricao TEXT,
+  criado_em TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS servicos (
+  id SERIAL PRIMARY KEY,
+  oficina_id INTEGER NOT NULL REFERENCES oficinas(id) ON DELETE CASCADE,
+  nome TEXT NOT NULL,
+  valor REAL NOT NULL,
+  criado_em TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS pagamentos_os (
+  id SERIAL PRIMARY KEY,
+  oficina_id INTEGER NOT NULL REFERENCES oficinas(id) ON DELETE CASCADE,
+  os_id INTEGER NOT NULL REFERENCES ordens_servico(id) ON DELETE CASCADE,
+  cliente_id INTEGER REFERENCES clientes(id) ON DELETE SET NULL,
+  forma TEXT NOT NULL CHECK(forma IN ('pix','dinheiro','debito','credito','boleto')),
+  valor_total REAL NOT NULL,
+  parcelas INTEGER DEFAULT 1,
+  bandeira TEXT,
+  taxa_maquininha REAL DEFAULT 0,
+  valor_liquido REAL NOT NULL,
+  valor_parcela REAL,
+  data_pagamento TEXT NOT NULL,
+  observacao TEXT,
+  criado_em TEXT DEFAULT CURRENT_TIMESTAMP,
+  boleto_vencimento TEXT,
+  boleto_recebido_em TEXT,
+  boleto_pendente BOOLEAN NOT NULL DEFAULT false
+);
+
+CREATE TABLE IF NOT EXISTS parcelas_receber (
+  id SERIAL PRIMARY KEY,
+  oficina_id INTEGER NOT NULL REFERENCES oficinas(id) ON DELETE CASCADE,
+  pagamento_os_id INTEGER NOT NULL REFERENCES pagamentos_os(id) ON DELETE CASCADE,
+  os_id INTEGER NOT NULL REFERENCES ordens_servico(id) ON DELETE CASCADE,
+  cliente_id INTEGER REFERENCES clientes(id) ON DELETE SET NULL,
+  numero_parcela INTEGER NOT NULL,
+  valor REAL NOT NULL,
+  data_recebimento TEXT NOT NULL,
+  recebido INTEGER DEFAULT 0,
+  criado_em TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
+-- ── AUDITORIA E ALERTAS ──────────────────────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id BIGSERIAL PRIMARY KEY,
+  oficina_id INTEGER REFERENCES oficinas(id) ON DELETE SET NULL,
+  usuario_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+  usuario_nome TEXT,
+  usuario_email TEXT,
+  perfil TEXT,
+  acao TEXT NOT NULL,
+  entidade TEXT,
+  entidade_id INTEGER,
+  detalhes JSONB,
+  resultado TEXT NOT NULL DEFAULT 'sucesso' CHECK(resultado IN ('sucesso','falha')),
+  severidade TEXT NOT NULL DEFAULT 'info' CHECK(severidade IN ('info','aviso','alto','critico')),
+  ip TEXT,
+  user_agent TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS audit_alerts (
+  id BIGSERIAL PRIMARY KEY,
+  tipo TEXT NOT NULL,
+  severidade TEXT NOT NULL DEFAULT 'alto' CHECK(severidade IN ('info','aviso','alto','critico')),
+  ip TEXT,
+  usuario_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+  oficina_id INTEGER REFERENCES oficinas(id) ON DELETE SET NULL,
+  detalhes JSONB,
+  resolvido BOOLEAN NOT NULL DEFAULT false,
+  resolvido_em TIMESTAMPTZ,
+  resolvido_por INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- ── APROVAÇÃO DE ORÇAMENTOS ──────────────────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS approval_links (
+  id SERIAL PRIMARY KEY,
+  oficina_id INTEGER NOT NULL REFERENCES oficinas(id) ON DELETE CASCADE,
+  orcamento_id INTEGER NOT NULL REFERENCES orcamentos(id) ON DELETE CASCADE,
+  token TEXT NOT NULL UNIQUE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  expires_at TIMESTAMPTZ NOT NULL,
+  sent_at TIMESTAMPTZ,
+  invalidated_at TIMESTAMPTZ,
+  access_count INTEGER DEFAULT 0,
+  first_accessed_at TIMESTAMPTZ,
+  last_accessed_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS approval_link_accesses (
+  id SERIAL PRIMARY KEY,
+  link_id INTEGER NOT NULL REFERENCES approval_links(id) ON DELETE CASCADE,
+  accessed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  ip_address INET,
+  user_agent TEXT
+);
+
+CREATE TABLE IF NOT EXISTS approval_actions (
+  id SERIAL PRIMARY KEY,
+  oficina_id INTEGER NOT NULL REFERENCES oficinas(id) ON DELETE CASCADE,
+  orcamento_id INTEGER NOT NULL REFERENCES orcamentos(id) ON DELETE CASCADE,
+  link_id INTEGER REFERENCES approval_links(id) ON DELETE SET NULL,
+  action_type TEXT NOT NULL CHECK(action_type IN (
+    'link_generated','link_sent','link_accessed','approved','rejected','expired','regenerated'
+  )),
+  performed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  performed_by_user_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+  client_ip_address INET,
+  metadata JSONB,
+  link_token TEXT
+);
+
+CREATE TABLE IF NOT EXISTS budget_signatures (
+  id SERIAL PRIMARY KEY,
+  oficina_id INTEGER NOT NULL REFERENCES oficinas(id) ON DELETE CASCADE,
+  orcamento_id INTEGER NOT NULL REFERENCES orcamentos(id) ON DELETE CASCADE,
+  signature_data TEXT NOT NULL,
+  signed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  client_ip_address INET
+);
+
+CREATE TABLE IF NOT EXISTS orcamento_itens (
+  id SERIAL PRIMARY KEY,
+  oficina_id INTEGER NOT NULL REFERENCES oficinas(id) ON DELETE CASCADE,
+  orcamento_id INTEGER NOT NULL REFERENCES orcamentos(id) ON DELETE CASCADE,
+  tipo TEXT DEFAULT 'peca' CHECK(tipo IN ('peca','servico','outro')),
+  nome TEXT NOT NULL,
+  descricao TEXT,
+  quantidade REAL DEFAULT 1,
+  valor_unit REAL DEFAULT 0,
+  foto_ids JSONB DEFAULT '[]',
+  posicao INTEGER DEFAULT 0,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- ── INDICAÇÕES E PROGRAMA DE AFILIADOS ───────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS referral_indicadores (
+  id SERIAL PRIMARY KEY,
+  oficina_id INTEGER UNIQUE REFERENCES oficinas(id) ON DELETE CASCADE,
+  usuario_id INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+  tipo TEXT NOT NULL DEFAULT 'cliente' CHECK(tipo IN ('influenciador','cliente','parceiro','outro')),
+  status TEXT NOT NULL DEFAULT 'pendente' CHECK(status IN ('pendente','ativo','suspenso')),
+  nome_contato TEXT,
+  email TEXT,
+  telefone TEXT,
+  nome TEXT,
+  whatsapp TEXT,
+  observacoes TEXT,
+  aceite_termos BOOLEAN NOT NULL DEFAULT false,
+  aceite_em TIMESTAMPTZ,
+  aprovado_por INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+  aprovado_em TIMESTAMPTZ,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS referral_codigos (
+  id SERIAL PRIMARY KEY,
+  indicador_id INTEGER NOT NULL UNIQUE REFERENCES referral_indicadores(id) ON DELETE CASCADE,
+  codigo TEXT NOT NULL UNIQUE,
+  ativo BOOLEAN NOT NULL DEFAULT true,
+  total_cliques INTEGER NOT NULL DEFAULT 0,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS referral_cliques (
+  id BIGSERIAL PRIMARY KEY,
+  codigo TEXT NOT NULL,
+  ip_hash TEXT,
+  user_agent TEXT,
+  convertido BOOLEAN NOT NULL DEFAULT false,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS referral_indicacoes (
+  id SERIAL PRIMARY KEY,
+  indicador_id INTEGER NOT NULL REFERENCES referral_indicadores(id) ON DELETE RESTRICT,
+  oficina_id INTEGER NOT NULL UNIQUE REFERENCES oficinas(id) ON DELETE RESTRICT,
+  codigo_usado TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'cadastro' CHECK(status IN ('cadastro','trial','pagante','cancelado')),
+  convertido_em TIMESTAMPTZ,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS referral_comissoes (
+  id SERIAL PRIMARY KEY,
+  indicacao_id INTEGER NOT NULL REFERENCES referral_indicacoes(id) ON DELETE RESTRICT,
+  indicador_id INTEGER NOT NULL REFERENCES referral_indicadores(id) ON DELETE RESTRICT,
+  pagamento_id INTEGER NOT NULL UNIQUE REFERENCES pagamentos(id) ON DELETE RESTRICT,
+  valor NUMERIC(10,2) NOT NULL,
+  status TEXT NOT NULL DEFAULT 'aguardando_validacao' CHECK(status IN ('aguardando_validacao','aprovada','cancelada','paga')),
+  aprovado_por INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
+  aprovado_em TIMESTAMPTZ,
+  obs TEXT,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS referral_repasses (
+  id SERIAL PRIMARY KEY,
+  indicador_id INTEGER NOT NULL REFERENCES referral_indicadores(id) ON DELETE RESTRICT,
+  comissao_id INTEGER NOT NULL UNIQUE REFERENCES referral_comissoes(id) ON DELETE RESTRICT,
+  valor NUMERIC(10,2) NOT NULL,
+  metodo TEXT NOT NULL DEFAULT 'pix' CHECK(metodo IN ('pix','transferencia','credito','outro')),
+  referencia TEXT,
+  realizado_por INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE RESTRICT,
+  realizado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  obs TEXT
+);
+
+-- ── NOTIFICAÇÕES ─────────────────────────────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS notificacoes (
+  id SERIAL PRIMARY KEY,
+  oficina_id INTEGER NOT NULL REFERENCES oficinas(id) ON DELETE CASCADE,
+  tipo TEXT NOT NULL,
+  titulo TEXT NOT NULL,
+  mensagem TEXT,
+  link TEXT,
+  lido BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+-- ── FORNECEDORES E CATEGORIAS ────────────────────────────────────────────
+
+CREATE TABLE IF NOT EXISTS fornecedores (
+  id SERIAL PRIMARY KEY,
+  oficina_id INTEGER NOT NULL REFERENCES oficinas(id) ON DELETE CASCADE,
+  nome TEXT NOT NULL,
+  cnpj_cpf TEXT,
+  telefone TEXT,
+  email TEXT,
+  obs TEXT,
+  ativo BOOLEAN NOT NULL DEFAULT true,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS categorias_despesas (
+  id SERIAL PRIMARY KEY,
+  oficina_id INTEGER NOT NULL REFERENCES oficinas(id) ON DELETE CASCADE,
+  nome TEXT NOT NULL,
+  icone TEXT DEFAULT '📦',
+  ativo BOOLEAN NOT NULL DEFAULT true,
+  criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE(oficina_id, nome)
+);
+
+-- ============================================================================
+-- ÍNDICES PARA PERFORMANCE
+-- ============================================================================
+
+CREATE INDEX IF NOT EXISTS idx_usuarios_email ON usuarios(email);
+CREATE INDEX IF NOT EXISTS idx_usuarios_oficina ON usuarios(oficina_id);
+CREATE INDEX IF NOT EXISTS idx_clientes_oficina ON clientes(oficina_id);
+CREATE INDEX IF NOT EXISTS idx_clientes_nome ON clientes(oficina_id, nome);
+CREATE INDEX IF NOT EXISTS idx_veiculos_oficina ON veiculos(oficina_id);
+CREATE INDEX IF NOT EXISTS idx_veiculos_cliente ON veiculos(cliente_id);
+CREATE INDEX IF NOT EXISTS idx_os_oficina ON ordens_servico(oficina_id);
+CREATE INDEX IF NOT EXISTS idx_os_status ON ordens_servico(oficina_id, status);
+CREATE INDEX IF NOT EXISTS idx_os_data ON ordens_servico(oficina_id, data);
+CREATE INDEX IF NOT EXISTS idx_os_cliente ON ordens_servico(cliente_id);
+CREATE INDEX IF NOT EXISTS idx_os_token_publico ON ordens_servico(token_publico) WHERE token_publico IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_lembretes_oficina ON lembretes(oficina_id, data_previsao);
+CREATE INDEX IF NOT EXISTS idx_estoque_oficina ON estoque(oficina_id);
+CREATE INDEX IF NOT EXISTS idx_despesas_oficina ON despesas(oficina_id, data);
+CREATE INDEX IF NOT EXISTS idx_orcamentos_oficina ON orcamentos(oficina_id);
+CREATE INDEX IF NOT EXISTS idx_orcamentos_approval ON orcamentos(oficina_id, approval_status);
+CREATE INDEX IF NOT EXISTS idx_agenda_oficina ON agenda(oficina_id, data);
+CREATE INDEX IF NOT EXISTS idx_pagos_oficina ON pagamentos_os(oficina_id, data_pagamento);
+CREATE INDEX IF NOT EXISTS idx_parcelas_oficina ON parcelas_receber(oficina_id, data_recebimento);
+CREATE INDEX IF NOT EXISTS idx_oficinas_status ON oficinas(status_assinatura);
+CREATE INDEX IF NOT EXISTS idx_oficinas_indicado_por ON oficinas(indicado_por_codigo);
+
+-- Auditoria
+CREATE INDEX IF NOT EXISTS idx_audit_logs_oficina ON audit_logs(oficina_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_usuario ON audit_logs(usuario_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_acao ON audit_logs(acao, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_resultado ON audit_logs(resultado);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_severidade ON audit_logs(severidade, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_alerts_tipo ON audit_alerts(tipo, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_alerts_severidade ON audit_alerts(severidade, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_alerts_resolvido ON audit_alerts(resolvido, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_alerts_created ON audit_alerts(created_at DESC);
+
+-- Aprovação
+CREATE INDEX IF NOT EXISTS idx_approval_links_token ON approval_links(token);
+CREATE INDEX IF NOT EXISTS idx_approval_links_orcamento ON approval_links(orcamento_id);
+CREATE INDEX IF NOT EXISTS idx_approval_links_expires ON approval_links(expires_at);
+CREATE INDEX IF NOT EXISTS idx_approval_links_oficina ON approval_links(oficina_id);
+CREATE INDEX IF NOT EXISTS idx_link_accesses_link ON approval_link_accesses(link_id);
+CREATE INDEX IF NOT EXISTS idx_approval_actions_orcamento ON approval_actions(orcamento_id);
+CREATE INDEX IF NOT EXISTS idx_approval_actions_type ON approval_actions(action_type);
+CREATE INDEX IF NOT EXISTS idx_approval_actions_time ON approval_actions(performed_at DESC);
+CREATE INDEX IF NOT EXISTS idx_budget_sigs_orcamento ON budget_signatures(orcamento_id);
+
+-- Fotos
+CREATE INDEX IF NOT EXISTS idx_os_fotos_os ON os_fotos(os_id);
+CREATE INDEX IF NOT EXISTS idx_os_fotos_oficina ON os_fotos(oficina_id);
+CREATE INDEX IF NOT EXISTS idx_checklist_fotos_checklist ON checklist_fotos(checklist_id);
+CREATE INDEX IF NOT EXISTS idx_checklist_fotos_oficina ON checklist_fotos(oficina_id);
+
+-- Checklists
+CREATE INDEX IF NOT EXISTS idx_checklist_os_os ON checklist_os(os_id);
+CREATE INDEX IF NOT EXISTS idx_checklist_os_oficina ON checklist_os(oficina_id);
+CREATE INDEX IF NOT EXISTS idx_checklist_modelos_oficina ON checklist_modelos(oficina_id);
+
+-- Indicações
+CREATE INDEX IF NOT EXISTS idx_ref_indicadores_oficina ON referral_indicadores(oficina_id);
+CREATE INDEX IF NOT EXISTS idx_ref_indicadores_usuario ON referral_indicadores(usuario_id);
+CREATE INDEX IF NOT EXISTS idx_ref_indicadores_status ON referral_indicadores(status);
+CREATE INDEX IF NOT EXISTS idx_ref_codigos_codigo ON referral_codigos(codigo);
+CREATE INDEX IF NOT EXISTS idx_ref_cliques_codigo ON referral_cliques(codigo, criado_em DESC);
+CREATE INDEX IF NOT EXISTS idx_ref_indicacoes_indicador ON referral_indicacoes(indicador_id);
+CREATE INDEX IF NOT EXISTS idx_ref_indicacoes_oficina ON referral_indicacoes(oficina_id);
+CREATE INDEX IF NOT EXISTS idx_ref_comissoes_indicacao ON referral_comissoes(indicacao_id);
+CREATE INDEX IF NOT EXISTS idx_ref_comissoes_indicador ON referral_comissoes(indicador_id);
+CREATE INDEX IF NOT EXISTS idx_ref_comissoes_status ON referral_comissoes(status);
+CREATE INDEX IF NOT EXISTS idx_ref_repasses_indicador ON referral_repasses(indicador_id);
+
+-- Notificações
+CREATE INDEX IF NOT EXISTS idx_notif_oficina ON notificacoes(oficina_id, lido, created_at DESC);
+
+-- Fornecedores e Categorias
+CREATE INDEX IF NOT EXISTS idx_fornecedores_oficina ON fornecedores(oficina_id, ativo);
+CREATE INDEX IF NOT EXISTS idx_cat_despesas_oficina ON categorias_despesas(oficina_id, ativo);
+
+-- ============================================================================
+-- FIM DA INICIALIZAÇÃO
+-- ============================================================================
+-- Você pode fechar o editor SQL agora. As tabelas foram criadas com sucesso!
+-- Próximo passo: redeploy do backend no Render (Render → Manual Deploy)
