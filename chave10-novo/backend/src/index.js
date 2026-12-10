@@ -9,6 +9,7 @@ const express   = require('express');
 const cors      = require('cors');
 const helmet    = require('helmet');
 const compression = require('compression');
+const { maskCredentials } = require('./utils/sanitizer');
 const {
   errorHandler,
   notFoundHandler,
@@ -687,7 +688,7 @@ const server = app.listen(PORT_NUM, () => {
     const backupInterval = parseInt(process.env.BACKUP_INTERVAL_HOURS) || 24;
     scheduleBackup(backupInterval);
   } catch (err) {
-    console.error('❌ Erro ao inicializar banco:', err.message);
+    console.error('❌ Erro ao inicializar banco:', maskCredentials(err.message));
     console.error('⚠️  Backend está rodando, mas o banco está indisponível.');
     console.error('⚠️  Requisições de API falharão até a reconexão.');
   }

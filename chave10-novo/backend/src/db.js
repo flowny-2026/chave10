@@ -1,22 +1,24 @@
 const { Pool } = require('pg');
 const bcrypt = require('bcryptjs');
+const { maskCredentials, sanitizeError } = require('./utils/sanitizer');
 
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
   // SSL em produção: aceita certificados auto-assinados por padrão.
-  // O Render e a maioria dos provedores PaaS usam certificados que o Node.js
-  // não reconhece como CA confiável. A conexão ainda usa TLS/SSL — apenas
-  // a validação do certificado da CA é desativada.
-  // Para forçar validação estrita, defina DATABASE_SSL_STRICT=true no ambiente.
   ssl: process.env.NODE_ENV === 'production'
     ? { rejectUnauthorized: process.env.DATABASE_SSL_STRICT === 'true' }
     : false,
   // Otimização: limita conexões para não estourar o plano free
-  max: 10,                    // máx 10 conexões simultâneas (free tier suporta ~20)
-  idleTimeoutMillis: 30000,   // fecha conexão ociosa após 30s
-  connectionTimeoutMillis: 10000, // timeout de 10s para conectar (aumentado)
-  // Força IPv4 apenas — evita problemas de DNS com IPv6 no Render
+  max: 10,
+  idleTimeoutMillis: 30000,
+  connectionTimeoutMillis: 20000, // timeout aumentado para 20s
   family: 4,
+});
+
+// Retry automático na falha de conexão
+pool.on('error', (err) => {
+  const safeMesg = maskCredentials(err.message);
+  console.error('❌ Pool de conexões erro:', safeMesg);
 });
 
 // Helper: executa query e retorna rows
@@ -37,9 +39,29 @@ async function run(text, params) {
   return res;
 }
 
-// Cria tabelas se não existirem
-async function initDB() {
-  await pool.query(`
+// Cria tabelas se não existirem (com retry automático)
+async function initDB(retries = 3, delayMs = 5000) {
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    try {
+      console.log(`📡 Tentativa ${attempt}/${retries} de conectar ao banco...`);
+      await pool.query(`SELECT 1`); // Test connection
+      console.log('✅ Conexão ao banco estabelecida!');
+      break; // Conexão ok, sair do loop
+    } catch (err) {
+      const safeMesg = maskCredentials(err.message);
+      console.error(`❌ Tentativa ${attempt} falhou:`, safeMesg);
+      if (attempt < retries) {
+        console.log(`⏳ Aguardando ${delayMs/1000}s antes de tentar novamente...`);
+        await new Promise(resolve => setTimeout(resolve, delayMs));
+      } else {
+        throw new Error('Banco indisponível após ' + retries + ' tentativas');
+      }
+    }
+  }
+
+  // Se chegou aqui, está conectado — rodar as queries de criação
+  try {
+    await pool.query(`
     CREATE TABLE IF NOT EXISTS oficinas (
       id SERIAL PRIMARY KEY,
       nome TEXT NOT NULL,
@@ -812,6 +834,11 @@ async function initDB() {
   `).catch(() => {});
 
   console.log('✅ Melhorias 2026 aplicadas ao banco');
+  } catch (err) {
+    const safeMesg = maskCredentials(err.message);
+    console.error('❌ Erro ao inicializar banco:', safeMesg);
+    throw new Error(maskCredentials(err.message));
+  }
 }
 
 module.exports = { pool, query, queryOne, run, initDB };

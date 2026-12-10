@@ -2,6 +2,7 @@ const { exec, execFile } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const { promisify } = require('util');
+const { maskCredentials } = require('./sanitizer');
 
 const execFileAsync = promisify(execFile);
 
@@ -57,10 +58,19 @@ function cleanOldBackups() {
 
 /**
  * Realiza backup do banco PostgreSQL
- * Usa execFile (não shell) para evitar command injection via DATABASE_URL.
- * Grava também um arquivo .json de metadata com checksum SHA-256.
+ * ⚠️  DESABILITADO EM PRODUÇÃO: o disco do Render é efêmero e apagado a cada deploy.
+ * Usar apenas em desenvolvimento ou com backup manual via pg_dump.
+ * Para produção, use: pg_dump postgresql://... | gzip > backup.sql.gz
  */
 async function backupDatabase() {
+  // Em produção, backup automático não funciona (disco efêmero)
+  if (process.env.NODE_ENV === 'production') {
+    console.log('⏭️  Backup automático desabilitado em produção (disco efêmero).');
+    console.log('   Para backup, execute manualmente:');
+    console.log('   pg_dump $DATABASE_URL | gzip > backup_$(date +%s).sql.gz');
+    return { success: false, reason: 'Desabilitado em produção' };
+  }
+
   try {
     ensureBackupDir();
 
@@ -104,8 +114,10 @@ async function backupDatabase() {
 
     return { success: true, file: path.basename(backupFile), size: stats.size, checksum };
   } catch (error) {
-    console.error('❌ Erro ao realizar backup:', error.message);
-    return { success: false, error: error.message };
+    // Mascara credenciais na mensagem de erro
+    const maskedMessage = maskCredentials(error.message);
+    console.error('❌ Erro ao realizar backup:', maskedMessage);
+    return { success: false, error: maskedMessage };
   }
 }
 
@@ -139,10 +151,12 @@ async function restoreDatabase(backupFileName) {
       file: backupFileName
     };
   } catch (error) {
-    console.error('❌ Erro ao restaurar backup:', error.message);
+    // Mascara credenciais na mensagem de erro
+    const maskedMessage = maskCredentials(error.message);
+    console.error('❌ Erro ao restaurar backup:', maskedMessage);
     return {
       success: false,
-      error: error.message
+      error: maskedMessage
     };
   }
 }
