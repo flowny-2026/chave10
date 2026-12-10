@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS checklist_fotos (
     CHECK(foto_tipo IN ('item', 'entrada_frente', 'entrada_traseira', 'entrada_lateral_esq', 'entrada_lateral_dir', 'entrada_painel', 'entrada_avarias', 'entrada_outro_1', 'entrada_outro_2')),
   
   -- UUID do item do checklist (NULL se for foto de entrada geral)
-  item_key UUID REFERENCES NULL,
+  item_key UUID,
   
   -- Caminho no Supabase Storage: {oficina_id}/{os_id}/{uuid}.{ext}
   storage_path TEXT NOT NULL UNIQUE,
@@ -25,9 +25,8 @@ CREATE TABLE IF NOT EXISTS checklist_fotos (
   criado_por INTEGER REFERENCES usuarios(id) ON DELETE SET NULL,
   criado_em TIMESTAMPTZ DEFAULT NOW(),
   
-  CONSTRAINT valid_item_key_or_foto_tipo CHECK (
-    (foto_tipo = 'item' AND item_key IS NOT NULL) OR
-    (foto_tipo NOT LIKE 'item%')
+  CONSTRAINT valid_item_key CHECK (
+    item_key IS NOT NULL OR foto_tipo NOT LIKE 'item%'
   )
 );
 
