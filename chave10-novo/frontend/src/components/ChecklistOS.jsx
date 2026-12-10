@@ -54,8 +54,8 @@ export default function ChecklistOS({ osId, segmento }) {
             concluido: false, 
             foto: null, 
             observacao: '',
-            item_key: crypto.randomUUID(), // Gera UUID na importação
-            status: '', // Status padrão vazio
+            item_key: crypto.randomUUID(), // Gera NOVO item_key (não reutiliza do modelo)
+            status: i.status || '',
           }))
         : [];
 
@@ -94,6 +94,36 @@ export default function ChecklistOS({ osId, segmento }) {
     const novoItens = [...(checklist?.itens || [])];
     novoItens[idx].status = status;
     setChecklist(prev => ({ ...prev, itens: novoItens }));
+  }
+
+  async function adicionarItemManual() {
+    const nome = prompt('Nome do item:');
+    if (!nome) return;
+
+    const novoItem = {
+      nome: nome.trim(),
+      concluido: false,
+      observacao: '',
+      status: '',
+      item_key: crypto.randomUUID(), // Gera UUID imediatamente
+      foto: null
+    };
+
+    const novoItens = [...(checklist?.itens || []), novoItem];
+    
+    try {
+      if (checklist?.id) {
+        // Salva imediatamente no banco
+        await api.app.checklists.osUpdate(checklist.id, {
+          itens: novoItens,
+          concluido: 0
+        });
+      }
+      setChecklist(prev => ({ ...prev, itens: novoItens }));
+      showToast(`Item "${nome}" adicionado!`);
+    } catch (err) {
+      showToast('Erro ao adicionar item', 'error');
+    }
   }
 
   async function handleFotoUpload(idx, file) {
@@ -330,25 +360,40 @@ export default function ChecklistOS({ osId, segmento }) {
                 />
 
                 {/* ChecklistFotoUploader para este item */}
-                <ChecklistFotoUploader
-                  checklistId={checklist.id}
-                  itemKey={item.item_key}
-                  itemId={item.id}
-                />
+                {checklist?.id && item.item_key ? (
+                  <ChecklistFotoUploader
+                    checklistId={checklist.id}
+                    itemKey={item.item_key}
+                    itemId={item.id}
+                  />
+                ) : (
+                  <div style={{ fontSize: 12, color: '#ef4444', padding: 8, background: '#fee2e2', borderRadius: 6 }}>
+                    ⚠️ Salve o checklist para anexar fotos
+                  </div>
+                )}
               </div>
             ))}
           </div>
-
-          {/* Botão salvar */}
-          <button
-            onClick={salvarChecklist}
-            className="btn btn-primary"
-            style={{ width: '100%' }}
-          >
-            💾 Salvar Checklist
-          </button>
         </div>
       )}
+
+      {/* Botão adicionar item manual - FORA do condicional para aparecer sempre */}
+      <button
+        onClick={adicionarItemManual}
+        className="btn btn-secondary"
+        style={{ width: '100%', marginBottom: 10 }}
+      >
+        ➕ Adicionar Item Manual
+      </button>
+
+      {/* Botão salvar */}
+      <button
+        onClick={salvarChecklist}
+        className="btn btn-primary"
+        style={{ width: '100%' }}
+      >
+        💾 Salvar Checklist
+      </button>
     </div>
   );
 }

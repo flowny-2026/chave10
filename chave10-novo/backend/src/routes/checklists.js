@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const { query, queryOne, run } = require('../db');
 const { authMiddleware, naoFuncionario } = require('../middleware/auth');
+const { ensureItemKeys } = require('../utils/itemKeys');
 
 function oid(req) {
   return req.user?.oficina_id;
@@ -37,10 +38,13 @@ router.post('/modelos', naoFuncionario, async (req, res) => {
       return res.status(400).json({ error: 'Segmento, nome e itens são obrigatórios' });
     }
 
+    // Garante que todos os itens tenham item_key válido
+    const itensComChave = ensureItemKeys(itens);
+
     const result = await queryOne(
       `INSERT INTO checklist_modelos (oficina_id, segmento, nome, categoria, tipo, status_inicial, descricao, itens) 
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
-      [oficina_id, segmento, nome, categoria || 'Outro', tipo || 'veiculo', status_inicial || 'ativo', descricao || '', JSON.stringify(itens)]
+      [oficina_id, segmento, nome, categoria || 'Outro', tipo || 'veiculo', status_inicial || 'ativo', descricao || '', JSON.stringify(itensComChave)]
     );
     res.status(201).json(result);
   } catch (err) {
@@ -62,10 +66,13 @@ router.put('/modelos/:id', naoFuncionario, async (req, res) => {
       return res.status(400).json({ error: 'Nome e itens são obrigatórios' });
     }
 
+    // Garante que todos os itens tenham item_key válido
+    const itensComChave = ensureItemKeys(itens);
+
     const result = await queryOne(
       `UPDATE checklist_modelos SET nome=$1, categoria=$2, tipo=$3, status_inicial=$4, descricao=$5, itens=$6, atualizado_em=CURRENT_TIMESTAMP
        WHERE id=$7 AND oficina_id=$8 RETURNING *`,
-      [nome, categoria || 'Outro', tipo || 'veiculo', status_inicial || 'ativo', descricao || '', JSON.stringify(itens), id, oficina_id]
+      [nome, categoria || 'Outro', tipo || 'veiculo', status_inicial || 'ativo', descricao || '', JSON.stringify(itensComChave), id, oficina_id]
     );
 
     if (!result) {
@@ -99,13 +106,38 @@ router.get('/os/:os_id', async (req, res) => {
     const oficina_id = oid(req);
     const { os_id } = req.params;
     
-    const result = await queryOne(
+    let result = await queryOne(
       `SELECT id, itens, concluido FROM checklist_os 
        WHERE os_id=$1 AND oficina_id=$2`,
       [os_id, oficina_id]
     );
     
-    res.json(result || { itens: [], concluido: 0 });
+    // Se não encontrou, retorna vazio
+    if (!result) {
+      return res.json({ itens: [], concluido: 0 });
+    }
+
+    // Parse itens
+    let itens = [];
+    try {
+      itens = Array.isArray(result.itens) ? result.itens : JSON.parse(result.itens || '[]');
+    } catch {
+      itens = [];
+    }
+
+    // Verifica se faltam item_keys (checklists antigos)
+    const itensComChave = ensureItemKeys(itens);
+    const faltavaChave = itens.some((item, idx) => itensComChave[idx].item_key !== item.item_key);
+
+    // Se faltava chave, grava de volta no banco
+    if (faltavaChave && result.id) {
+      await run(
+        `UPDATE checklist_os SET itens=$1, atualizado_em=CURRENT_TIMESTAMP WHERE id=$2 AND oficina_id=$3`,
+        [JSON.stringify(itensComChave), result.id, oficina_id]
+      );
+    }
+
+    res.json({ ...result, itens: itensComChave });
   } catch (err) {
     res.status(500).json({ error: 'Erro ao carregar checklist' });
   }
@@ -128,14 +160,21 @@ router.post('/os', async (req, res) => {
         `SELECT itens FROM checklist_modelos WHERE id=$1 AND oficina_id=$2`,
         [modelo_id, oficina_id]
       );
-      itens = modelo?.itens || [];
+      try {
+        itens = modelo?.itens ? (Array.isArray(modelo.itens) ? modelo.itens : JSON.parse(modelo.itens)) : [];
+      } catch {
+        itens = [];
+      }
       // Reseta status de conclusão
       itens = itens.map(i => ({ ...i, concluido: false, foto: null, observacao: '' }));
     }
 
+    // Garante que todos os itens tenham item_key válido (gera NOVO para cada item ao copiar modelo)
+    itens = ensureItemKeys(itens, true);
+
     const result = await queryOne(
       `INSERT INTO checklist_os (os_id, oficina_id, modelo_id, itens) 
-       VALUES ($1, $2, $3, $4) RETURNING id, itens`,
+       VALUES ($1, $2, $3, $4) RETURNING id, itens, concluido`,
       [os_id, oficina_id, modelo_id || null, JSON.stringify(itens)]
     );
     res.status(201).json(result);
@@ -149,8 +188,16 @@ router.patch('/os/:id', async (req, res) => {
   try {
     const oficina_id = oid(req);
     const { id } = req.params;
-    const { itens, concluido } = req.body;
+    let { itens, concluido } = req.body;
     
+    // Validar se itens é array
+    if (!Array.isArray(itens)) {
+      return res.status(400).json({ error: 'itens deve ser um array' });
+    }
+    
+    // Garante que todos os itens tenham item_key válido
+    itens = ensureItemKeys(itens);
+
     const result = await queryOne(
       `UPDATE checklist_os SET itens=$1, concluido=$2, atualizado_em=CURRENT_TIMESTAMP
        WHERE id=$3 AND oficina_id=$4 RETURNING id, itens, concluido`,
