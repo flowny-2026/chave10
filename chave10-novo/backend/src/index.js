@@ -205,6 +205,7 @@ const allowedOrigins = process.env.NODE_ENV === 'production'
   ? [
       process.env.FRONTEND_URL,
       process.env.FRONTEND_URL_2,
+      process.env.FRONTEND_URL_3,
     ].filter(Boolean)
   : ['http://localhost:5173', 'http://localhost:3000'];
 
