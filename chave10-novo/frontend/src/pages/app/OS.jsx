@@ -46,6 +46,22 @@ function getSegmentoAtual() {
   }
 }
 
+function getSegmentoVeiculo(viewing, veiculos) {
+  if (!viewing || !veiculos) return getSegmentoAtual();
+  const veiculo = veiculos.find(v => v.id === viewing.veiculo_id);
+  if (!veiculo) return getSegmentoAtual();
+  
+  // Tenta inferir o segmento pela marca/modelo do veículo
+  const marca = (veiculo.marca || '').toLowerCase();
+  const modelo = (veiculo.modelo || '').toLowerCase();
+  const full = `${marca} ${modelo}`.toLowerCase();
+  
+  if (full.includes('moto') || full.includes('Honda CB') || full.includes('Yamaha')) return 'moto';
+  if (full.includes('caminhão') || full.includes('truck') || full.includes('scania') || full.includes('volvo')) return 'caminhao';
+  
+  return 'carro'; // padrão
+}
+
 // Gera HTML para impressão/PDF — recebe `t` para termos do segmento
 function gerarHTMLOS(os, clientes, veiculos, oficina, t) {
   const c = clientes.find(x=>x.id===os.cliente_id);
@@ -1521,7 +1537,7 @@ export default function AppOS() {
                 
                 {viewTab === 'checklist' && (
                   <div style={{ padding: '12px 0' }}>
-                    <ChecklistOS osId={viewing.id} segmento={getSegmentoAtual()} />
+                    <ChecklistOS osId={viewing.id} segmento={getSegmentoVeiculo(viewing, veiculos)} />
                   </div>
                 )}
               </div>
