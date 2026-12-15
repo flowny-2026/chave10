@@ -41,13 +41,18 @@ router.post('/modelos', naoFuncionario, async (req, res) => {
     // Garante que todos os itens tenham item_key válido
     const itensComChave = ensureItemKeys(itens);
 
+    console.log('[CHECKLIST] Salvando modelo:', { oficina_id, segmento, nome, itensCount: itensComChave.length });
+
     const result = await queryOne(
       `INSERT INTO checklist_modelos (oficina_id, segmento, nome, categoria, tipo, status_inicial, descricao, itens) 
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING *`,
       [oficina_id, segmento, nome, categoria || 'Outro', tipo || 'veiculo', status_inicial || 'ativo', descricao || '', JSON.stringify(itensComChave)]
     );
+    
+    console.log('[CHECKLIST] Modelo salvo:', { id: result?.id, nome: result?.nome });
     res.status(201).json(result);
   } catch (err) {
+    console.error('[CHECKLIST] Erro ao salvar:', err.message, err.code);
     if (err.message?.includes('duplicate')) {
       return res.status(409).json({ error: 'Já existe um checklist com esse nome neste segmento' });
     }
