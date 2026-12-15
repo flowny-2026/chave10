@@ -230,45 +230,6 @@ export default function Checklists() {
         </button>
       </div>
 
-      {/* Filtro de Segmento */}
-      <div style={{ display: 'flex', gap: 10, marginBottom: 24 }}>
-        {SEGMENTOS.map(seg => (
-          <button
-            key={seg}
-            onClick={() => setSegmento(seg)}
-            style={{
-              padding: '10px 16px',
-              border: segmento === seg ? '2px solid var(--accent)' : '1.5px solid var(--gray-200)',
-              background: segmento === seg ? 'var(--accent-light)' : '#fff',
-              borderRadius: 8,
-              fontSize: 14,
-              fontWeight: 600,
-              color: segmento === seg ? 'var(--accent)' : 'var(--gray-600)',
-              cursor: 'pointer',
-              transition: 'all 0.2s',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8
-            }}
-            onMouseEnter={e => {
-              if (segmento !== seg) {
-                e.target.style.borderColor = 'var(--gray-300)';
-              }
-            }}
-            onMouseLeave={e => {
-              if (segmento !== seg) {
-                e.target.style.borderColor = 'var(--gray-200)';
-              }
-            }}
-          >
-            <span style={{ fontSize: 18 }}>
-              {seg === 'carro' ? '🚗' : seg === 'moto' ? '🏍️' : '🚚'}
-            </span>
-            {SEGMENTO_LABELS[seg]}
-          </button>
-        ))}
-      </div>
-
       {/* Lista de Modelos */}
       {loading ? (
         <div style={{ textAlign: 'center', padding: 40, color: '#9ca3af' }}>Carregando...</div>
