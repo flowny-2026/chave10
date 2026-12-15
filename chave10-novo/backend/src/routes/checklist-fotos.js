@@ -461,28 +461,3 @@ router.patch('/:id/fotos/:fotoId/descricao', validateId, checkOwns('checklist_os
 });
 
 module.exports = router;
-      return res.status(400).json({ error: 'ID de foto inválido' });
-    }
-
-    const v = Number(visivel_cliente);
-    if (![0, 1].includes(v)) {
-      return res.status(400).json({ error: 'visivel_cliente deve ser 0 ou 1' });
-    }
-
-    const updated = await queryOne(
-      'UPDATE checklist_fotos SET visivel_cliente=$1, atualizado_em=CURRENT_TIMESTAMP WHERE id=$2 AND checklist_os_id=$3 AND oficina_id=$4 RETURNING id, visivel_cliente',
-      [v, fotoId, checklistId, oficinaId]
-    );
-
-    if (!updated) {
-      return res.status(404).json({ error: 'Foto não encontrada' });
-    }
-
-    res.json({ id: updated.id, visivel_cliente: updated.visivel_cliente });
-  } catch (err) {
-    log.error('checklist_fotos_toggle_visibility', err);
-    res.status(500).json({ error: 'Erro interno' });
-  }
-});
-
-module.exports = router;
