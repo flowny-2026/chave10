@@ -28,13 +28,16 @@ export default function ChecklistOS({ osId, segmento }) {
       const data = await api.app.checklists.osGet(osId);
       setChecklist(data);
 
+      // Sempre carrega modelos do segmento (não depende de mudança)
       if (segmento) {
         const mods = await api.app.checklists.modelos(segmento);
-        setModelos(mods || []);
+        console.log('Modelos carregados:', mods);
+        setModelos(Array.isArray(mods) ? mods : []);
       }
     } catch (err) {
       console.error('Erro ao carregar checklist:', err);
       setChecklist({ itens: [], concluido: 0 });
+      setModelos([]);
     } finally {
       setLoading(false);
     }

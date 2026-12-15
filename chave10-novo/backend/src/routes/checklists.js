@@ -16,14 +16,19 @@ router.get('/modelos/:segmento', async (req, res) => {
     const oficina_id = oid(req);
     const { segmento } = req.params;
     
+    console.log('[CHECKLIST] Buscando modelos:', { oficina_id, segmento });
+    
     const rows = await query(
       `SELECT id, nome, itens FROM checklist_modelos 
        WHERE oficina_id=$1 AND segmento=$2 AND ativo=1 
        ORDER BY nome ASC`,
       [oficina_id, segmento]
     );
+    
+    console.log('[CHECKLIST] Modelos encontrados:', rows?.length || 0);
     res.json(rows || []);
   } catch (err) {
+    console.error('[CHECKLIST] Erro ao listar:', err.message);
     res.status(500).json({ error: 'Erro ao listar checklists' });
   }
 });
