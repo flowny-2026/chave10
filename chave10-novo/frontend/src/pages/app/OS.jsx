@@ -795,6 +795,17 @@ export default function AppOS() {
     setViewing(os);
     setViewTab('detalhes');
     setModal('ver');
+    
+    // Salva o segmento do veículo em localStorage para usar em Checklists
+    if (os.veiculo_id && veiculos) {
+      const seg = getSegmentoVeiculo({ veiculo_id: os.veiculo_id }, veiculos);
+      try {
+        localStorage.setItem('c10_segmento_selecionado', seg);
+      } catch (e) {
+        console.warn('Erro ao salvar segmento em localStorage:', e);
+      }
+    }
+    
     // Carrega pagamentos e fotos da OS
     api.app.os.pagamentos(os.id).then(data => setViewPagamentos(data||[])).catch(()=>setViewPagamentos([]));
     api.app.os.fotos.list(os.id).then(data => setViewFotos(data||[])).catch(()=>setViewFotos([]));

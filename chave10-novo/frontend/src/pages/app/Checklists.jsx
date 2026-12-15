@@ -24,7 +24,17 @@ function Toast({ msg, type }) {
 }
 
 export default function Checklists() {
-  const [segmento, setSegmento] = useState('moto');
+  // Lê o segmento selecionado na OS (guardado em localStorage)
+  // Se não houver, usa 'carro' como padrão
+  const getSegmentoInicial = () => {
+    try {
+      return localStorage.getItem('c10_segmento_selecionado') || 'carro';
+    } catch {
+      return 'carro';
+    }
+  };
+
+  const [segmento, setSegmento] = useState(getSegmentoInicial());
   const [modelos, setModelos] = useState([]);
   const [loading, setLoading] = useState(false);
   const [modal, setModal] = useState(null); // null | 'criar' | 'editar'
@@ -72,6 +82,15 @@ export default function Checklists() {
 
   useEffect(() => {
     carregar();
+  }, [segmento]);
+
+  // Salva o segmento selecionado em localStorage quando mudar
+  useEffect(() => {
+    try {
+      localStorage.setItem('c10_segmento_selecionado', segmento);
+    } catch (e) {
+      console.warn('Erro ao salvar segmento em localStorage:', e);
+    }
   }, [segmento]);
 
   function abrirCriar() {
