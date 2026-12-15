@@ -134,7 +134,8 @@ export default function Checklists() {
         id: Date.now(), 
         nome: '', 
         obrigatorio: true,
-        ordem: (f.itens.length || 0) + 1
+        ordem: (f.itens.length || 0) + 1,
+        status: '' // ✅ Novo: status padrão vazio
       }]
     }));
   }
@@ -537,6 +538,29 @@ export default function Checklists() {
                                 minWidth: 0
                               }}
                             />
+
+                            {/* Dropdown Status */}
+                            <select
+                              value={item.status || ''}
+                              onChange={e => atualizarItem(item.id, 'status', e.target.value)}
+                              style={{
+                                padding: '5px 8px',
+                                border: '1px solid var(--gray-200)',
+                                borderRadius: 4,
+                                fontSize: 11,
+                                fontWeight: 600,
+                                cursor: 'pointer',
+                                flexShrink: 0,
+                                background: '#fff',
+                                color: '#1f2937',
+                              }}
+                              title="Status esperado do item"
+                            >
+                              <option value="">-</option>
+                              <option value="OK">✅ OK</option>
+                              <option value="DEFEITO">❌ Defeito</option>
+                              <option value="MAL_ESTADO">⚠️ Mal Estado</option>
+                            </select>
 
                             {/* Badge Obrigatório/Opcional */}
                             <button
