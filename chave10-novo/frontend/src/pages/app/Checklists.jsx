@@ -33,6 +33,7 @@ export default function Checklists() {
   
   // Form principal
   const [form, setForm] = useState({
+    segmento: 'carro',
     nome: '',
     categoria: 'manutencao',
     tipo: 'veiculo', // 'veiculo' | 'servico'
@@ -75,6 +76,7 @@ export default function Checklists() {
 
   function abrirCriar() {
     setForm({
+      segmento: 'carro',
       nome: '',
       categoria: 'manutencao',
       tipo: 'veiculo',
@@ -88,6 +90,7 @@ export default function Checklists() {
 
   function abrirEditar(modelo) {
     setForm({
+      segmento: modelo.segmento || 'carro',
       nome: modelo.nome || '',
       categoria: modelo.categoria || 'manutencao',
       tipo: modelo.tipo || 'veiculo',
@@ -101,7 +104,7 @@ export default function Checklists() {
 
   function fecharModal() {
     setModal(null);
-    setForm({ nome: '', categoria: 'manutencao', tipo: 'veiculo', status_inicial: 'ativo', descricao: '', itens: [] });
+    setForm({ segmento: 'carro', nome: '', categoria: 'manutencao', tipo: 'veiculo', status_inicial: 'ativo', descricao: '', itens: [] });
     setEditando(null);
   }
 
@@ -162,7 +165,7 @@ export default function Checklists() {
 
     try {
       const payload = {
-        segmento,
+        segmento: form.segmento,
         nome: form.nome,
         categoria: form.categoria,
         tipo: form.tipo,
@@ -208,7 +211,44 @@ export default function Checklists() {
         </button>
       </div>
 
-
+      {/* Filtro de Segmento */}
+      <div style={{ display: 'flex', gap: 10, marginBottom: 24 }}>
+        {SEGMENTOS.map(seg => (
+          <button
+            key={seg}
+            onClick={() => setSegmento(seg)}
+            style={{
+              padding: '10px 16px',
+              border: segmento === seg ? '2px solid var(--accent)' : '1.5px solid var(--gray-200)',
+              background: segmento === seg ? 'var(--accent-light)' : '#fff',
+              borderRadius: 8,
+              fontSize: 14,
+              fontWeight: 600,
+              color: segmento === seg ? 'var(--accent)' : 'var(--gray-600)',
+              cursor: 'pointer',
+              transition: 'all 0.2s',
+              display: 'flex',
+              alignItems: 'center',
+              gap: 8
+            }}
+            onMouseEnter={e => {
+              if (segmento !== seg) {
+                e.target.style.borderColor = 'var(--gray-300)';
+              }
+            }}
+            onMouseLeave={e => {
+              if (segmento !== seg) {
+                e.target.style.borderColor = 'var(--gray-200)';
+              }
+            }}
+          >
+            <span style={{ fontSize: 18 }}>
+              {seg === 'carro' ? '🚗' : seg === 'moto' ? '🏍️' : '🚚'}
+            </span>
+            {SEGMENTO_LABELS[seg]}
+          </button>
+        ))}
+      </div>
 
       {/* Lista de Modelos */}
       {loading ? (
@@ -617,6 +657,53 @@ export default function Checklists() {
                   }}>
                     Configurações
                   </h3>
+                </div>
+
+                {/* Segmento */}
+                <div>
+                  <label style={{ 
+                    display: 'block',
+                    fontSize: 13,
+                    fontWeight: 600,
+                    color: 'var(--gray-700)',
+                    marginBottom: 8
+                  }}>
+                    Segmento *
+                  </label>
+                  <div style={{ position: 'relative' }}>
+                    <select
+                      value={form.segmento}
+                      onChange={e => setForm(f => ({ ...f, segmento: e.target.value }))}
+                      style={{
+                        width: '100%',
+                        padding: '10px 14px',
+                        paddingLeft: '40px',
+                        border: '1.5px solid var(--gray-200)',
+                        borderRadius: 8,
+                        fontSize: 13,
+                        fontWeight: 500,
+                        cursor: 'pointer',
+                        appearance: 'none',
+                        background: '#fff url("data:image/svg+xml,%3Csvg xmlns=\'http://www.w3.org/2000/svg\' width=\'12\' height=\'12\' viewBox=\'0 0 12 12\'%3E%3Cpath fill=\'%239ca3af\' d=\'M10.293 3.293L6 7.586 1.707 3.293A1 1 0 00.293 4.707l5 5a1 1 0 001.414 0l5-5a1 1 0 10-1.414-1.414z\'/%3E%3C/svg%3E") no-repeat right 14px center'
+                      }}
+                    >
+                      {SEGMENTOS.map(seg => (
+                        <option key={seg} value={seg}>
+                          {SEGMENTO_LABELS[seg]}
+                        </option>
+                      ))}
+                    </select>
+                    <span style={{
+                      position: 'absolute',
+                      left: 14,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      fontSize: 16,
+                      pointerEvents: 'none'
+                    }}>
+                      {form.segmento === 'carro' ? '🚗' : form.segmento === 'moto' ? '🏍️' : '🚚'}
+                    </span>
+                  </div>
                 </div>
 
                 {/* Categoria */}
