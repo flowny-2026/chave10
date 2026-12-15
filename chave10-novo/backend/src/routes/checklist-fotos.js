@@ -387,7 +387,7 @@ router.delete('/:id/fotos/:fotoId', validateId, checkOwns('checklist_os'), async
 });
 
 /**
- * PATCH /api/app/checklists/:checklistId/fotos/:fotoId/visibilidade
+ * PATCH /api/app/checklists/:id/fotos/:fotoId/visibilidade
  * Alterna visibilidade ao cliente
  */
 router.patch('/:id/fotos/:fotoId/visibilidade', validateId, checkOwns('checklist_os'), async (req, res) => {
@@ -398,6 +398,69 @@ router.patch('/:id/fotos/:fotoId/visibilidade', validateId, checkOwns('checklist
     const { visivel_cliente } = req.body;
 
     if (!Number.isInteger(fotoId) || fotoId <= 0) {
+      return res.status(400).json({ error: 'ID de foto inválido' });
+    }
+
+    const v = Number(visivel_cliente);
+    if (![0, 1].includes(v)) {
+      return res.status(400).json({ error: 'visivel_cliente deve ser 0 ou 1' });
+    }
+
+    const updated = await queryOne(
+      'UPDATE checklist_fotos SET visivel_cliente=$1 WHERE id=$2 AND checklist_os_id=$3 AND oficina_id=$4 RETURNING id, visivel_cliente',
+      [v, fotoId, checklistId, oficinaId]
+    );
+
+    if (!updated) {
+      return res.status(404).json({ error: 'Foto não encontrada' });
+    }
+
+    res.json({ id: updated.id, visivel_cliente: updated.visivel_cliente });
+  } catch (err) {
+    log.error('checklist_fotos_visibilidade', err);
+    res.status(500).json({ error: 'Erro interno' });
+  }
+});
+
+/**
+ * PATCH /api/app/checklists/:id/fotos/:fotoId/descricao
+ * Atualiza a descrição de uma foto
+ */
+router.patch('/:id/fotos/:fotoId/descricao', validateId, checkOwns('checklist_os'), async (req, res) => {
+  try {
+    const checklistId = req.params.id;
+    const fotoId = parseInt(req.params.fotoId);
+    const { descricao } = req.body;
+    const oficinaId = req.user.oficina_id;
+
+    if (!Number.isInteger(fotoId) || fotoId <= 0) {
+      return res.status(400).json({ error: 'ID de foto inválido' });
+    }
+
+    if (descricao !== undefined && descricao !== null && typeof descricao !== 'string') {
+      return res.status(400).json({ error: 'descricao deve ser string' });
+    }
+
+    // Limpa descricao vazia e limita a 500 caracteres
+    const descricaoLimpa = descricao ? descricao.trim().substring(0, 500) : null;
+
+    const updated = await queryOne(
+      'UPDATE checklist_fotos SET descricao=$1 WHERE id=$2 AND checklist_os_id=$3 AND oficina_id=$4 RETURNING id, descricao',
+      [descricaoLimpa, fotoId, checklistId, oficinaId]
+    );
+
+    if (!updated) {
+      return res.status(404).json({ error: 'Foto não encontrada' });
+    }
+
+    res.json({ id: updated.id, descricao: updated.descricao });
+  } catch (err) {
+    log.error('checklist_fotos_descricao', err);
+    res.status(500).json({ error: 'Erro ao atualizar descrição' });
+  }
+});
+
+module.exports = router;
       return res.status(400).json({ error: 'ID de foto inválido' });
     }
 

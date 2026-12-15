@@ -207,6 +207,63 @@ export function useFotoUpload(checklistId, itemKey) {
     return foto.signed_url || foto.localUrl;
   }, []);
 
+  /**
+   * Atualiza a descrição de uma foto.
+   */
+  const updateFotoDescricao = useCallback(async (fotoId, descricao) => {
+    try {
+      setError(null);
+      
+      // Se for ID temporário, apenas atualiza local
+      if (fotoId.startsWith('temp_')) {
+        setFotos(prev =>
+          prev.map(f =>
+            f.id === fotoId
+              ? { ...f, descricao: descricao.trim() || null }
+              : f
+          )
+        );
+        return;
+      }
+
+      // Faz requisição para o servidor
+      const response = await fetch(
+        `/api/app/checklists/${checklistId}/fotos/${fotoId}/descricao`,
+        {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${localStorage.getItem('c10_token')}`,
+          },
+          body: JSON.stringify({ descricao: descricao.trim() || null }),
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
+      }
+
+      // Atualiza localmente
+      setFotos(prev =>
+        prev.map(f =>
+          f.id === fotoId
+            ? { ...f, descricao: descricao.trim() || null }
+            : f
+        )
+      );
+    } catch (err) {
+      setError(err.message || 'Erro ao atualizar descrição');
+      // Mesmo com erro, atualiza localmente para não perder dados
+      setFotos(prev =>
+        prev.map(f =>
+          f.id === fotoId
+            ? { ...f, descricao: descricao.trim() || null }
+            : f
+        )
+      );
+    }
+  }, [checklistId]);
+
   return {
     fotos,
     loading,
@@ -216,5 +273,6 @@ export function useFotoUpload(checklistId, itemKey) {
     retryUpload,
     removeFoto,
     getPhotoUrl,
+    updateFotoDescricao,
   };
 }

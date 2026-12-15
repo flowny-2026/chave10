@@ -30,9 +30,12 @@ export function ChecklistFotoUploader({ checklistId, itemKey, itemId }) {
     retryUpload,
     removeFoto,
     getPhotoUrl,
+    updateFotoDescricao,
   } = useFotoUpload(checklistId, itemKey);
 
   const [expandedFoto, setExpandedFoto] = useState(null);
+  const [descricaoEditando, setDescricaoEditando] = useState(null); // ID da foto em edição
+  const [descricaoTemporaria, setDescricaoTemporaria] = useState('');
   const inputCameraRef = useRef(null);
   const inputGaleriaRef = useRef(null);
 
@@ -73,6 +76,24 @@ export function ChecklistFotoUploader({ checklistId, itemKey, itemId }) {
   const handleRetry = async (foto, e) => {
     e.stopPropagation();
     await retryUpload(foto);
+  };
+
+  const abrirEdicaoDescricao = (foto) => {
+    setDescricaoEditando(foto.id);
+    setDescricaoTemporaria(foto.descricao || '');
+  };
+
+  const salvarDescricao = async (fotoId) => {
+    if (updateFotoDescricao) {
+      await updateFotoDescricao(fotoId, descricaoTemporaria);
+    }
+    setDescricaoEditando(null);
+    setDescricaoTemporaria('');
+  };
+
+  const cancelarEdicao = () => {
+    setDescricaoEditando(null);
+    setDescricaoTemporaria('');
   };
 
   return (
@@ -131,52 +152,145 @@ export function ChecklistFotoUploader({ checklistId, itemKey, itemId }) {
       {fotos.length > 0 && (
         <div className="checklist-foto-grid">
           {fotos.map((foto) => (
-            <div
-              key={foto.id}
-              className="checklist-foto-item"
-              onClick={() => setExpandedFoto(foto)}
-            >
-              {/* Miniatura */}
-              <div className="checklist-foto-thumbnail">
-                {foto.localUrl ? (
-                  <img src={foto.localUrl} alt="Preview" loading="lazy" />
-                ) : foto.signed_url ? (
-                  <img src={foto.signed_url} alt="Foto" loading="lazy" />
-                ) : (
-                  <div className="checklist-foto-placeholder">?</div>
-                )}
+            <div key={foto.id} style={{ marginBottom: 16 }}>
+              <div
+                className="checklist-foto-item"
+                onClick={() => setExpandedFoto(foto)}
+              >
+                {/* Miniatura */}
+                <div className="checklist-foto-thumbnail">
+                  {foto.localUrl ? (
+                    <img src={foto.localUrl} alt="Preview" loading="lazy" />
+                  ) : foto.signed_url ? (
+                    <img src={foto.signed_url} alt="Foto" loading="lazy" />
+                  ) : (
+                    <div className="checklist-foto-placeholder">?</div>
+                  )}
 
-                {/* Loading ou erro */}
-                {foto.uploading && (
-                  <div className="checklist-foto-loading">
-                    <div className="spinner"></div>
-                  </div>
-                )}
-                {foto.uploadError && (
-                  <div className="checklist-foto-error-badge">❌</div>
-                )}
-              </div>
+                  {/* Loading ou erro */}
+                  {foto.uploading && (
+                    <div className="checklist-foto-loading">
+                      <div className="spinner"></div>
+                    </div>
+                  )}
+                  {foto.uploadError && (
+                    <div className="checklist-foto-error-badge">❌</div>
+                  )}
+                </div>
 
-              {/* Botões de ação */}
-              <div className="checklist-foto-actions">
-                {foto.uploadError && (
+                {/* Botões de ação */}
+                <div className="checklist-foto-actions">
+                  {foto.uploadError && (
+                    <button
+                      type="button"
+                      className="checklist-foto-action-btn checklist-foto-retry"
+                      onClick={(e) => handleRetry(foto, e)}
+                      title="Tentar novamente"
+                    >
+                      🔄
+                    </button>
+                  )}
                   <button
                     type="button"
-                    className="checklist-foto-action-btn checklist-foto-retry"
-                    onClick={(e) => handleRetry(foto, e)}
-                    title="Tentar novamente"
+                    className="checklist-foto-action-btn checklist-foto-remove"
+                    onClick={(e) => handleRemover(foto.id, e)}
+                    title="Remover"
                   >
-                    🔄
+                    🗑️
+                  </button>
+                </div>
+              </div>
+
+              {/* Campo de descrição */}
+              <div style={{ marginTop: 8, paddingRight: 4 }}>
+                {descricaoEditando === foto.id ? (
+                  <div style={{ display: 'flex', gap: 6, alignItems: 'flex-start' }}>
+                    <textarea
+                      value={descricaoTemporaria}
+                      onChange={(e) => setDescricaoTemporaria(e.target.value)}
+                      placeholder="Descrever a foto..."
+                      autoFocus
+                      style={{
+                        flex: 1,
+                        minHeight: 60,
+                        padding: '8px 10px',
+                        border: '1px solid #f97316',
+                        borderRadius: 4,
+                        fontSize: 12,
+                        fontFamily: 'inherit',
+                        resize: 'vertical',
+                      }}
+                    />
+                    <div style={{ display: 'flex', gap: 4, flexDirection: 'column' }}>
+                      <button
+                        type="button"
+                        onClick={() => salvarDescricao(foto.id)}
+                        style={{
+                          padding: '6px 10px',
+                          background: '#16a34a',
+                          color: '#fff',
+                          border: 'none',
+                          borderRadius: 4,
+                          fontSize: 12,
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        ✓
+                      </button>
+                      <button
+                        type="button"
+                        onClick={cancelarEdicao}
+                        style={{
+                          padding: '6px 10px',
+                          background: '#ef4444',
+                          color: '#fff',
+                          border: 'none',
+                          borderRadius: 4,
+                          fontSize: 12,
+                          fontWeight: 600,
+                          cursor: 'pointer',
+                        }}
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => abrirEdicaoDescricao(foto)}
+                    style={{
+                      width: '100%',
+                      padding: '8px 10px',
+                      background: '#f9fafb',
+                      border: '1px solid #e5e7eb',
+                      borderRadius: 4,
+                      fontSize: 12,
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      minHeight: 32,
+                      transition: 'all 0.2s',
+                    }}
+                    onMouseEnter={(e) => {
+                      e.target.style.background = '#f3f4f6';
+                      e.target.style.borderColor = '#d1d5db';
+                    }}
+                    onMouseLeave={(e) => {
+                      e.target.style.background = '#f9fafb';
+                      e.target.style.borderColor = '#e5e7eb';
+                    }}
+                  >
+                    {foto.descricao ? (
+                      <>
+                        <span style={{ color: '#1f2937', fontSize: 12 }}>✏️ </span>
+                        <span style={{ color: '#4b5563' }}>{foto.descricao}</span>
+                      </>
+                    ) : (
+                      <span style={{ color: '#9ca3af' }}>📝 Adicionar descrição...</span>
+                    )}
                   </button>
                 )}
-                <button
-                  type="button"
-                  className="checklist-foto-action-btn checklist-foto-remove"
-                  onClick={(e) => handleRemover(foto.id, e)}
-                  title="Remover"
-                >
-                  🗑️
-                </button>
               </div>
             </div>
           ))}
