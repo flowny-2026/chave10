@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../api';
 import { useSegmento, getTermosSegmento } from '../../hooks/useSegmento';
-import { IcoView, IcoEdit, IcoTrash, IcoPrint, IcoWhatsApp } from '../../components/ActionIcons';
+import { IcoView, IcoEdit, IcoTrash, IcoPrint } from '../../components/ActionIcons';
 import FotoUploader from '../../components/FotoUploader';
 import { printHTML } from '../../utils/printHTML';
 
@@ -436,46 +436,30 @@ export default function AppOrcamentos() {
         msg += `Válido por 7 dias. Qualquer dúvida estou à disposição!`;
 
         const tel = c.telefone.replace(/\D/g, '');
-        window.open(`https://wa.me/55${tel}?text=${encodeURIComponent(msg)}`, '_blank');
-        showToast('Link gerado! WhatsApp aberto.', 'success');
+        const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+        const isAndroid = /Android/.test(navigator.userAgent);
+        
+        if (isIOS) {
+          // No iOS, primeiro tenta copiar o link e depois abre WhatsApp
+          navigator.clipboard.writeText(msg).catch(() => {});
+          setTimeout(() => {
+            window.open(`https://wa.me/55${tel}`, '_blank');
+            showToast('Link copiado! Cole no WhatsApp', 'success');
+          }, 300);
+        } else if (isAndroid) {
+          // No Android, abre direto com a mensagem
+          window.open(`https://wa.me/55${tel}?text=${encodeURIComponent(msg)}`, '_blank');
+          showToast('WhatsApp aberto.', 'success');
+        } else {
+          // Web, copia para clipboard e abre WhatsApp
+          navigator.clipboard.writeText(res.link);
+          window.open(`https://wa.me/55${tel}?text=${encodeURIComponent(msg)}`, '_blank');
+          showToast('Link gerado! WhatsApp aberto.', 'success');
+        }
       }
     } catch (err) {
       showToast(err.error || 'Erro ao gerar link de aprovação', 'error');
     }
-  }
-
-  function enviarWhatsApp(orc) {
-    const tw = getTermosSegmento();
-    const c = clientes.find(x=>x.id===orc.cliente_id);
-    if (!c?.telefone) { showToast('Cliente sem telefone','error'); return; }
-    const pecas = orc.pecas_itens || [];
-    const moItens = orc.mo_itens || [];
-    const totalMO = moItens.length > 0 ? moItens.reduce((s,m)=>s+(parseFloat(m.valor)||0),0) : (parseFloat(orc.valor_mo)||0);
-    const totalPecas = pecas.reduce((s,p)=>s+(parseFloat(p.valor_unit)||0)*(parseFloat(p.qtd)||1),0);
-    const total = totalMO + totalPecas - (parseFloat(orc.desconto)||0);
-    const v = veiculos.find(x=>x.id===orc.veiculo_id);
-    const oficina = (() => { try { return JSON.parse(localStorage.getItem('c10_oficina'))||{}; } catch { return {}; } })();
-    let msg = `*${orc.numero||'Orçamento'} — ${oficina.nome||'Chave 10'}*\n`;
-    if (orc.validade) msg += `Válido até: ${fmt.date(orc.validade)}\n`;
-    if (v) msg += `${tw.veiculo}: ${v.marca} ${v.modelo} — ${v.placa}\n`;
-    if (orc.descricao) msg += `\n*Descrição:* ${orc.descricao}\n`;
-    if (orc.servicos) msg += `*Serviços:* ${orc.servicos}\n`;
-    if (pecas.length) {
-      msg += `\n*${tw.pecas}:*\n`;
-      pecas.filter(p=>p.nome).forEach(p=>{ msg += `• ${p.qtd||1}x ${p.nome} — ${fmt.currency((parseFloat(p.valor_unit)||0)*(parseFloat(p.qtd)||1))}\n`; });
-    }
-    if (moItens.length > 0) {
-      msg += `\n*Mão de obra:*\n`;
-      moItens.forEach(m=>{ msg += `• ${m.descricao||'Serviço'} — ${fmt.currency(m.valor)}\n`; });
-      msg += `*Total mão de obra: ${fmt.currency(totalMO)}*`;
-    } else {
-      msg += `\n*Mão de obra:* ${fmt.currency(orc.valor_mo)}`;
-    }
-    msg += `\n*Total ${tw.pecas.toLowerCase()}:* ${fmt.currency(totalPecas)}`;
-    if ((parseFloat(orc.desconto)||0)>0) msg += `\n*Desconto:* - ${fmt.currency(orc.desconto)}`;
-    msg += `\n*TOTAL: ${fmt.currency(total)}*`;
-    const tel = c.telefone.replace(/\D/g,'');
-    window.open(`https://wa.me/55${tel}?text=${encodeURIComponent(msg)}`, '_blank');
   }
 
   const veiculosFiltrados = form.cliente_id ? veiculos.filter(v=>String(v.cliente_id)===String(form.cliente_id)) : veiculos;
@@ -532,7 +516,6 @@ export default function AppOrcamentos() {
                           <div style={{display:'flex',gap:4}}>
                             <button className="btn btn-outline btn-sm" onClick={()=>openView(orc)} title="Ver"><IcoView /></button>
                             <button className="btn btn-outline btn-sm" onClick={()=>imprimir(orc)} title="Imprimir"><IcoPrint /></button>
-                            <button className="btn btn-outline btn-sm" onClick={()=>enviarWhatsApp(orc)} title="WhatsApp"><IcoWhatsApp /></button>
                             <button className="btn btn-outline btn-sm" onClick={()=>openEdit(orc)} title="Editar"><IcoEdit /></button>
                             <button className="btn btn-outline btn-sm" onClick={()=>remove(orc.id)} title="Excluir"><IcoTrash /></button>
                           </div>
@@ -567,7 +550,6 @@ export default function AppOrcamentos() {
                     <div className="os-card-actions">
                       <button className="btn btn-outline btn-sm" onClick={e=>{e.stopPropagation();imprimir(orc);}} title="Imprimir"><IcoPrint /></button>
                       <button className="btn btn-outline btn-sm" onClick={e=>{e.stopPropagation();openEdit(orc);}} title="Editar"><IcoEdit /></button>
-                      <button className="btn btn-outline btn-sm" onClick={e=>{e.stopPropagation();enviarWhatsApp(orc);}} title="WhatsApp"><IcoWhatsApp /></button>
                       <button className="btn btn-outline btn-sm" onClick={e=>{e.stopPropagation();remove(orc.id);}} title="Excluir"><IcoTrash /></button>
                     </div>
                   </div>
@@ -952,8 +934,7 @@ export default function AppOrcamentos() {
                 <div className="os-view-actions">
                   <button className="btn btn-outline" onClick={()=>setModal(null)}>Fechar</button>
                   <button className="btn btn-outline" onClick={()=>imprimir(viewing)}><IcoPrint /> Imprimir</button>
-                  <button className="btn btn-outline" onClick={()=>enviarWhatsApp(viewing)}><IcoWhatsApp /> WhatsApp</button>
-                  <button className="btn btn-outline" style={{background:'#25D366',color:'#fff',borderColor:'#25D366'}} onClick={()=>enviarLinkAprovacao(viewing)}>Link de Aprovação</button>
+                  <button className="btn btn-outline" style={{background:'#25D366',color:'#fff',borderColor:'#25D366'}} onClick={()=>enviarLinkAprovacao(viewing)}>📱 Enviar PDF</button>
                   <button className="btn btn-primary" onClick={()=>openEdit(viewing)}><IcoEdit /> Editar</button>
                   {viewing.status==='pendente'&&<button className="btn btn-success" onClick={()=>setStatus(viewing.id,'aprovado')}>Aprovar</button>}
                   {viewing.status==='pendente'&&<button className="btn btn-outline" style={{color:'var(--danger)',borderColor:'var(--danger)'}} onClick={()=>setStatus(viewing.id,'rejeitado')}>Rejeitar</button>}
