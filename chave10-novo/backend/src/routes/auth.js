@@ -1,8 +1,9 @@
 const router = require('express').Router();
 const bcrypt = require('bcryptjs');
 const jwt    = require('jsonwebtoken');
+const crypto = require('crypto');
 const { OAuth2Client } = require('google-auth-library');
-const { queryOne, run } = require('../db');
+const { queryOne, run, query } = require('../db');
 const { SECRET, authMiddleware } = require('../middleware/auth');
 const { validateLogin } = require('../middleware/validate');
 const {
@@ -12,6 +13,8 @@ const {
 } = require('../middleware/rateLimits');
 const { audit, ACOES } = require('../services/auditService');
 const { validateLogoUpload } = require('../middleware/uploadValidator');
+const { enviarEmailRecuperacaoSenha } = require('../services/emailService');
+const { maskCredentials } = require('../utils/sanitizer');
 const log = require('../utils/logger');
 
 const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
@@ -473,10 +476,20 @@ router.post('/refresh', async (req, res) => {
 
   try {
     const usuario = await queryOne(
-      'SELECT id, nome, email, perfil, oficina_id, ativo FROM usuarios WHERE id=$1 AND ativo=1',
+      'SELECT id, nome, email, perfil, oficina_id, ativo, senha_alterada_em FROM usuarios WHERE id=$1 AND ativo=1',
       [payload.id]
     );
     if (!usuario) return res.status(401).json({ error: 'Usuário não encontrado ou inativo' });
+
+    // Verifica se a senha foi alterada DEPOIS que o token foi emitido
+    // Se foi, o token é invalidado (sessão antiga deve fazer login novamente)
+    if (usuario.senha_alterada_em) {
+      const senhaAlteradaEm = new Date(usuario.senha_alterada_em).getTime();
+      const tokenIssuedAt = (payload.iat || 0) * 1000;
+      if (senhaAlteradaEm > tokenIssuedAt) {
+        return res.status(401).json({ error: 'Sua senha foi alterada. Faça login novamente.' });
+      }
+    }
 
     // Monta o payload igual ao login original
     const novoPayload = usuario.perfil === 'master_admin'
@@ -490,6 +503,203 @@ router.post('/refresh', async (req, res) => {
   } catch (err) {
     log.error('auth_refresh', err);
     res.status(500).json({ error: 'Erro interno' });
+  }
+});
+
+// -- RECUPERAÇÃO DE SENHA: POST /auth/forgot-password -----------
+// Rota pública com rate limit para segurança
+// Sempre retorna a mesma mensagem (anti-enumeração de emails)
+router.post('/forgot-password', sensitiveOpsLimiter, async (req, res) => {
+  const { email } = req.body;
+
+  // Validação básica do email
+  if (!email || typeof email !== 'string' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    return res.status(200).json({
+      mensagem: 'Se este e-mail estiver cadastrado, enviaremos um link para redefinir a senha.'
+    });
+  }
+
+  const emailLower = email.trim().toLowerCase();
+
+  try {
+    // Busca usuário: não pode ser master_admin, deve estar ativo
+    const usuario = await queryOne(
+      'SELECT id, nome, email FROM usuarios WHERE LOWER(email)=$1 AND ativo=1 AND perfil<>$2',
+      [emailLower, 'master_admin']
+    );
+
+    // Se não encontrou, retorna mensagem genérica (sem await para não revelar tempo)
+    if (!usuario) {
+      // Registra tentativa sem expor que o email não existe
+      log.info('forgot_password_email_nao_encontrado', {});
+      return res.status(200).json({
+        mensagem: 'Se este e-mail estiver cadastrado, enviaremos um link para redefinir a senha.'
+      });
+    }
+
+    // Verifica se fez muitos pedidos na última hora (TODAS as linhas, sem filtro usado_em)
+    const pedidosRecentes = await query(
+      'SELECT COUNT(*) as cnt FROM password_resets WHERE usuario_id=$1 AND criado_em > NOW() - INTERVAL \'1 hour\'',
+      [usuario.id]
+    );
+
+    if (parseInt(pedidosRecentes[0]?.cnt || 0) >= 3) {
+      log.warn('forgot_password_muitos_pedidos', { usuario_id: usuario.id });
+      return res.status(200).json({
+        mensagem: 'Se este e-mail estiver cadastrado, enviaremos um link para redefinir a senha.'
+      });
+    }
+
+    // Invalida tokens anteriores não usados desse usuário
+    await run(
+      'UPDATE password_resets SET usado_em = NOW() WHERE usuario_id=$1 AND usado_em IS NULL',
+      [usuario.id]
+    );
+
+    // Gera novo token
+    const tokenPlain = crypto.randomBytes(32).toString('hex');
+    const tokenHash = crypto.createHash('sha256').update(tokenPlain).digest('hex');
+    const expiraEm = new Date(Date.now() + 60 * 60 * 1000); // 60 minutos
+
+    // Salva hash no banco (nunca salvar o token em texto puro)
+    await run(
+      'INSERT INTO password_resets (usuario_id, token_hash, expira_em, criado_em) VALUES ($1, $2, $3, NOW())',
+      [usuario.id, tokenHash, expiraEm.toISOString()]
+    );
+
+    // Monta link de redefinição usando APP_PUBLIC_URL ou FRONTEND_URL
+    const baseUrl = process.env.APP_PUBLIC_URL || process.env.FRONTEND_URL;
+    if (!baseUrl) {
+      log.warn('forgot_password_config_incompleto', {
+        falta: 'APP_PUBLIC_URL ou FRONTEND_URL'
+      });
+      return res.status(200).json({
+        mensagem: 'Se este e-mail estiver cadastrado, enviaremos um link para redefinir a senha.'
+      });
+    }
+
+    const linkRedefinicao = `${baseUrl}/redefinir-senha?token=${tokenPlain}`;
+
+    // Envia e-mail em background (não await para não revelar que o email foi encontrado)
+    setImmediate(async () => {
+      try {
+        const ok = await enviarEmailRecuperacaoSenha({
+          para: usuario.email,
+          nome: usuario.nome,
+          link: linkRedefinicao
+        });
+        if (ok) {
+          log.info('forgot_password_email_enviado', { usuario_id: usuario.id });
+        } else {
+          log.warn('forgot_password_email_nao_enviado', { usuario_id: usuario.id });
+        }
+      } catch (emailErr) {
+        log.error('forgot_password_email_falhou', new Error(`status=${emailErr?.response?.status || '?'} ${maskCredentials(emailErr?.message)}`));
+      }
+    });
+
+    // Responde com mensagem genérica
+    res.status(200).json({
+      mensagem: 'Se este e-mail estiver cadastrado, enviaremos um link para redefinir a senha.'
+    });
+
+    // Auditoria após response (falha não derruba a resposta)
+    try {
+      audit(req, 'SOLICITAR_RECUPERACAO_SENHA', 'usuarios', usuario.id, {}, 'sucesso');
+    } catch (auditErr) {
+      log.warn('forgot_password_audit_falhou', { usuario_id: usuario.id });
+    }
+  } catch (err) {
+    log.error('forgot_password_erro', new Error(maskCredentials(err?.message)));
+    res.status(200).json({
+      mensagem: 'Se este e-mail estiver cadastrado, enviaremos um link para redefinir a senha.'
+    });
+  }
+});
+
+// -- RECUPERAÇÃO DE SENHA: POST /auth/reset-password -----
+// Rota pública com rate limit
+// Recebe token e nova senha, valida, atualiza no banco
+router.post('/reset-password', sensitiveOpsLimiter, async (req, res) => {
+  const { token, senha } = req.body;
+
+  if (!token || typeof token !== 'string' || token.length !== 64) {
+    return res.status(400).json({ error: 'Token inválido' });
+  }
+
+  if (!senha || typeof senha !== 'string' || senha.length < 6) {
+    return res.status(400).json({ error: 'Senha deve ter no mínimo 6 caracteres' });
+  }
+  if (senha.length > 128) {
+    return res.status(400).json({ error: 'Senha muito longa (máximo 128 caracteres)' });
+  }
+
+  try {
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+
+    // Dentro de uma transação
+    const client = await require('../db').pool.connect();
+    try {
+      await client.query('BEGIN');
+
+      // UPDATE atômico: marca como usado E retorna usuario_id em um único comando
+      const reset = await client.query(
+        'UPDATE password_resets SET usado_em = NOW() WHERE token_hash=$1 AND usado_em IS NULL AND expira_em > NOW() RETURNING usuario_id',
+        [tokenHash]
+      );
+
+      if (reset.rows.length === 0) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: 'Link inválido ou expirado.' });
+      }
+
+      const usuarioId = reset.rows[0].usuario_id;
+
+      // Valida que o usuário ainda existe e está ativo
+      const usuario = await client.query(
+        'SELECT id FROM usuarios WHERE id=$1 AND ativo=1',
+        [usuarioId]
+      );
+
+      if (usuario.rows.length === 0) {
+        await client.query('ROLLBACK');
+        return res.status(400).json({ error: 'Link inválido ou expirado.' });
+      }
+
+      // Faz hash da nova senha
+      const novoHash = bcrypt.hashSync(senha, 10);
+
+      // Atualiza senha e data de alteração
+      await client.query(
+        'UPDATE usuarios SET senha_hash=$1, senha_alterada_em=NOW() WHERE id=$2',
+        [novoHash, usuarioId]
+      );
+
+      // Invalida todos os outros tokens abertos desse usuário
+      await client.query(
+        'UPDATE password_resets SET usado_em=NOW() WHERE usuario_id=$1 AND token_hash<>$2 AND usado_em IS NULL',
+        [usuarioId, tokenHash]
+      );
+
+      await client.query('COMMIT');
+
+      res.status(200).json({ mensagem: 'Senha redefinida com sucesso.' });
+
+      // Auditoria após response (falha não derruba a resposta)
+      try {
+        audit(req, 'REDEFINIR_SENHA_EMAIL', 'usuarios', usuarioId, { via: 'email' }, 'sucesso');
+      } catch (auditErr) {
+        log.warn('reset_password_audit_falhou', { usuario_id: usuarioId });
+      }
+    } catch (txErr) {
+      await client.query('ROLLBACK');
+      throw txErr;
+    } finally {
+      client.release();
+    }
+  } catch (err) {
+    log.error('reset_password_erro', new Error(maskCredentials(err?.message)));
+    res.status(500).json({ error: 'Erro ao redefinir senha' });
   }
 });
 

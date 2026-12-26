@@ -833,6 +833,31 @@ async function initDB(retries = 3, delayMs = 5000) {
     END $$;
   `).catch(() => {});
 
+  // ── RECUPERAÇÃO DE SENHA POR E-MAIL ──────────────────────────
+  // Tabela para armazenar tokens de redefinição de senha
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS password_resets (
+      id SERIAL PRIMARY KEY,
+      usuario_id INTEGER NOT NULL REFERENCES usuarios(id) ON DELETE CASCADE,
+      token_hash TEXT NOT NULL UNIQUE,
+      expira_em TIMESTAMPTZ NOT NULL,
+      usado_em TIMESTAMPTZ,
+      criado_em TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
+  `).catch((e) => console.error('[initDB] password_resets:', maskCredentials(e.message)));
+  
+  await pool.query(`
+    CREATE INDEX IF NOT EXISTS idx_password_resets_usuario ON password_resets(usuario_id)
+  `).catch((e) => console.error('[initDB] password_resets:', maskCredentials(e.message)));
+  
+  // Habilita RLS na tabela password_resets (se usar Supabase/PostgreSQL com RLS)
+  await pool.query(`ALTER TABLE password_resets ENABLE ROW LEVEL SECURITY`).catch((e) => console.error('[initDB] password_resets:', maskCredentials(e.message)));
+
+  // Adiciona coluna de data de redefinição em usuarios
+  await pool.query(`
+    ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS senha_alterada_em TIMESTAMPTZ
+  `).catch((e) => console.error('[initDB] password_resets:', maskCredentials(e.message)));
+
   console.log('✅ Melhorias 2026 aplicadas ao banco');
   } catch (err) {
     const safeMesg = maskCredentials(err.message);

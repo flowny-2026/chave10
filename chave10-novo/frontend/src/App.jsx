@@ -46,6 +46,7 @@ import Login from './pages/Login';
 import Diag from './pages/Diag';
 import Cadastro from './pages/Cadastro';
 import EsqueciSenha from './pages/EsqueciSenha';
+import RedefinirSenha from './pages/RedefinirSenha';
 import AdminLogin from './pages/AdminLogin';
 import Bloqueado from './pages/Bloqueado';
 import ApprovalPage from './pages/ApprovalPage';
@@ -373,6 +374,7 @@ export default function App() {
           <Route path="/login" element={<Login />} />
           <Route path="/cadastro" element={<Cadastro />} />
           <Route path="/esqueci-senha" element={<EsqueciSenha />} />
+          <Route path="/redefinir-senha" element={<RedefinirSenha />} />
           <Route path="/admin/login" element={<AdminLogin />} />
           <Route path="/bloqueado" element={<Bloqueado />} />
           <Route path="/approve/:token" element={<ApprovalPage />} />
