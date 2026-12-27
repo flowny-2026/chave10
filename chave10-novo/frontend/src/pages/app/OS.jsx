@@ -7,7 +7,8 @@ import FotoUploader from '../../components/FotoUploader';
 import { useSegmento, getTermosSegmento } from '../../hooks/useSegmento';
 import { IcoView, IcoEdit, IcoTrash, IcoPrint, IcoWhatsApp } from '../../components/ActionIcons';
 import { printHTML } from '../../utils/printHTML';
-import { gerarComprovanteHTML, montarMsgWhatsApp, downloadComprovanteOSPDF } from '../../utils/comprovanteOS';
+import { gerarComprovanteHTML, montarMsgWhatsApp, downloadComprovanteOSPDF, gerarComprovanteOSPDFBlob } from '../../utils/comprovanteOS';
+import { podeCompartilharArquivos, compartilharPDF } from '../../utils/pdfShare';
 
 const fmt = {
   currency: v => 'R$ ' + parseFloat(v||0).toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,'.'),
@@ -106,10 +107,10 @@ function gerarHTMLOS(os, clientes, veiculos, oficina, t) {
         : `<div class="oficina-nome">${oficina?.nome || 'Minha Oficina'}</div>`
       }
       ${oficina?.logo && oficina?.nome ? `<div class="oficina-nome" style="font-size:15px">${oficina.nome}</div>` : ''}
-      ${oficina?.endereco   ? `<div class="oficina-detalhe">?? ${oficina.endereco}</div>` : ''}
-      ${oficina?.telefone   ? `<div class="oficina-detalhe">?? ${oficina.telefone}</div>` : ''}
-      ${oficina?.whatsapp   ? `<div class="oficina-detalhe">?? WhatsApp: ${oficina.whatsapp}</div>` : ''}
-      ${oficina?.email      ? `<div class="oficina-detalhe">? ${oficina.email}</div>` : ''}
+      ${oficina?.endereco   ? `<div class="oficina-detalhe">📍 ${oficina.endereco}</div>` : ''}
+      ${oficina?.telefone   ? `<div class="oficina-detalhe">📞 ${oficina.telefone}</div>` : ''}
+      ${oficina?.whatsapp   ? `<div class="oficina-detalhe">💬 WhatsApp: ${oficina.whatsapp}</div>` : ''}
+      ${oficina?.email      ? `<div class="oficina-detalhe">✉ ${oficina.email}</div>` : ''}
       ${(oficina?.documento || oficina?.cnpj_cpf) ? `<div class="oficina-detalhe">CNPJ/CPF: ${oficina.documento || oficina.cnpj_cpf}</div>` : ''}
     </div>
     <div style="text-align:right">
@@ -708,10 +709,10 @@ export default function AppOS() {
   async function baixarComprovanteOSPDF() {
     if (!comprovante) return;
     const { os, oficina, pagamentos: pags } = comprovante;
-    showToast('? Gerando PDFà');
+    showToast('⏳ Gerando PDF…');
     const result = await downloadComprovanteOSPDF(os, oficina, pags);
     if (result.success) {
-      showToast(`? PDF salvo: ${result.filename}`);
+      showToast(`✅ PDF salvo: ${result.filename}`);
     } else {
       // Fallback: usa impressão via browser se jsPDF falhar
       imprimirComprovante();
@@ -725,6 +726,85 @@ export default function AppOS() {
     const { tel, msg } = montarMsgWhatsApp(os, oficina, pags);
     if (!tel) { showToast('Cliente sem telefone cadastrado', 'error'); return; }
     window.open(`https://wa.me/55${tel}?text=${encodeURIComponent(msg)}`, '_blank');
+  }
+
+  /**
+   * Gera PDF em background para o modal de detalhes (viewing).
+   * Atualiza pdfProntoOS quando estiver pronto.
+   * Busca dados completos via API se necessário.
+   */
+  async function gerarPDFOS(osId, genId) {
+    if (!osId) return;
+    setPdfGerandoOS(true);
+    try {
+      const compData = await api.app.os.comprovante(osId);
+      const { blob, filename } = await gerarComprovanteOSPDFBlob(compData.os, compData.oficina, compData.pagamentos);
+      // Ignora se a OS mudou enquanto estava gerando
+      if (pdfGenRefOS.current !== genId) return;
+      setPdfProntoOS({ blob, filename, os: compData.os, oficina: compData.oficina });
+    } catch (err) {
+      console.error('[PDF OS] Erro:', err);
+      setPdfProntoOS(null);
+    } finally {
+      if (pdfGenRefOS.current === genId) setPdfGerandoOS(false);
+    }
+  }
+
+  /**
+   * Gera PDF em background para o modal de comprovante.
+   * Atualiza pdfProntoComprovante quando estiver pronto.
+   */
+  async function gerarPDFComprovante(osId, genId) {
+    if (!osId) return;
+    setPdfGerandoComprovante(true);
+    try {
+      // Espera comprovante estar carregado (deve estar, pois foi buscado antes)
+      if (!comprovante) return;
+      const { blob, filename } = await gerarComprovanteOSPDFBlob(comprovante.os, comprovante.oficina, comprovante.pagamentos);
+      // Ignora se a OS mudou enquanto estava gerando
+      if (pdfGenRefComprovante.current !== genId) return;
+      setPdfProntoComprovante({ blob, filename });
+    } catch (err) {
+      console.error('[PDF Comprovante] Erro:', err);
+      setPdfProntoComprovante(null);
+    } finally {
+      if (pdfGenRefComprovante.current === genId) setPdfGerandoComprovante(false);
+    }
+  }
+
+  /**
+   * Compartilha PDF via navigator.share (mobile + PWA).
+   */
+  async function compartilharPDFOS() {
+    if (!pdfProntoOS) return;
+    const nomeCliente = pdfProntoOS.os?.cliente_nome?.split(' ')[0] || 'Cliente';
+    const osNum = pdfProntoOS.os?.numero || pdfProntoOS.os?.id;
+    const nomOficina = pdfProntoOS.oficina?.nome || 'Oficina';
+    const titulo = `Comprovante da OS #${osNum}`;
+    const texto = `Olá, ${nomeCliente}! Segue a OS #${osNum} da ${nomOficina}.`;
+    const result = await compartilharPDF({ blob: pdfProntoOS.blob, filename: pdfProntoOS.filename, titulo, texto });
+    if (result.fallback) {
+      showToast('Não foi possível compartilhar o arquivo neste aparelho. Use Imprimir ou o envio por link.', 'error');
+    }
+    // Se { cancelado: true }, não mostra nada. Se { ok: true }, navigator.share cuidou
+  }
+
+  /**
+   * Compartilha PDF via navigator.share (mobile + PWA) — para modal de Comprovante.
+   */
+  async function compartilharPDFComprovante() {
+    if (!pdfProntoComprovante) return;
+    const nomeCliente = comprovante?.os?.cliente_nome?.split(' ')[0] || 'Cliente';
+    const status = comprovante?.os?.status;
+    const osNum = comprovante?.os?.numero || comprovante?.os?.id;
+    const nomOficina = comprovante?.oficina?.nome || 'Oficina';
+    const tipoComprovante = status === 'finalizado' ? 'comprovante da OS' : 'OS';
+    const titulo = `Comprovante da OS #${osNum}`;
+    const texto = `Olá, ${nomeCliente}! Segue o ${tipoComprovante} #${osNum} da ${nomOficina}.`;
+    const result = await compartilharPDF({ blob: pdfProntoComprovante.blob, filename: pdfProntoComprovante.filename, titulo, texto });
+    if (result.fallback) {
+      showToast('Não foi possível compartilhar o arquivo neste aparelho. Use Imprimir ou o envio por link.', 'error');
+    }
   }
 
   const taxaCalculada = pagForm.taxa_maquininha && pagForm.valor_total
@@ -815,6 +895,54 @@ export default function AppOS() {
   // Estado do modal de comprovante (pós-finalização ou visualização avulsa)
   const [comprovante, setComprovante] = useState(null); // { os, oficina, pagamentos } | null
   const [comprovanteLoading, setComprovanteLoading] = useState(false);
+  const [pdfProntoOS, setPdfProntoOS] = useState(null); // { blob, filename, os, oficina } | null para modal de detalhes
+  const [pdfProntoComprovante, setPdfProntoComprovante] = useState(null); // { blob, filename } | null para modal de comprovante
+  const [pdfGerandoOS, setPdfGerandoOS] = useState(false);
+  const [pdfGerandoComprovante, setPdfGerandoComprovante] = useState(false);
+  const pdfGenRefOS = useRef(null); // proteção contra resposta atrasada
+  const pdfGenRefComprovante = useRef(null);
+
+  /**
+   * Quando abre o modal de detalhes (viewing), gera PDF em background
+   * para poder compartilhar depois.
+   */
+  useEffect(() => {
+    if (modal === 'ver' && viewing?.id && podeCompartilharArquivos()) {
+      // Limpa PDF anterior
+      setPdfProntoOS(null);
+      const genId = Date.now();
+      pdfGenRefOS.current = genId;
+      
+      const timeoutId = setTimeout(() => {
+        gerarPDFOS(viewing.id, genId);
+      }, 600);
+      
+      return () => {
+        clearTimeout(timeoutId);
+        pdfGenRefOS.current = null;
+      };
+    }
+  }, [modal, viewing?.id]);
+
+  /**
+   * Quando abre o modal de comprovante, gera PDF em background.
+   */
+  useEffect(() => {
+    if (modal === 'comprovante' && comprovante?.os?.id && podeCompartilharArquivos()) {
+      setPdfProntoComprovante(null);
+      const genId = Date.now();
+      pdfGenRefComprovante.current = genId;
+      
+      const timeoutId = setTimeout(() => {
+        gerarPDFComprovante(comprovante.os.id, genId);
+      }, 600);
+      
+      return () => {
+        clearTimeout(timeoutId);
+        pdfGenRefComprovante.current = null;
+      };
+    }
+  }, [modal, comprovante?.os?.id]);
 
   const veiculosFiltrados = form.cliente_id ? veiculos.filter(v=>String(v.cliente_id)===String(form.cliente_id)) : veiculos;
   const listaFiltrada = search
@@ -906,11 +1034,11 @@ export default function AppOS() {
                             {os.token_publico && (
                               <button className="btn btn-outline btn-sm" title="Compartilhar link com cliente"
                                 onClick={()=>{const url=`${window.location.origin}/acompanhar/${os.token_publico}`;navigator.clipboard?.writeText(url).then(()=>showToast('Link copiado!')).catch(()=>showToast(url));}}>
-                                ??
+                                🔗
                               </button>
                             )}
                             {os.status==='finalizado'&&!isFuncionario&&(
-                              <button className="btn btn-outline btn-sm" onClick={()=>{setModal('comprovante');abrirComprovante(os.id);}} title="Comprovante">??</button>
+                              <button className="btn btn-outline btn-sm" onClick={()=>{setModal('comprovante');abrirComprovante(os.id);}} title="Comprovante">📄</button>
                             )}
                             <button className="btn btn-outline btn-sm" onClick={()=>openEdit(os)} title="Editar"><IcoEdit /></button>
                             <button className="btn btn-outline btn-sm" onClick={()=>remove(os.id)} title="Excluir"><IcoTrash /></button>
@@ -959,7 +1087,7 @@ export default function AppOS() {
           </div>
           </>
         ) : (
-          <div className="empty-state"><div className="empty-icon">??</div><p>Nenhuma ordem encontrada</p><button className="btn btn-primary" onClick={openCreate}>Criar primeira OS</button></div>
+          <div className="empty-state"><div className="empty-icon">📋</div><p>Nenhuma ordem encontrada</p><button className="btn btn-primary" onClick={openCreate}>Criar primeira OS</button></div>
         )}
       </div>
 
@@ -1064,7 +1192,7 @@ export default function AppOS() {
                     <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:4}}>
                       <label style={{marginBottom:0}}>Cliente</label>
                       <button type="button" onClick={()=>{setNovoClienteOpen(o=>!o);setNovoVeiculoOpen(false);}} className="btn btn-primary btn-sm" style={{fontSize:12,fontWeight:700,padding:'4px 10px',lineHeight:1.4}}>
-                        {novoClienteOpen ? '? Cancelar' : '+ Novo'}
+                        {novoClienteOpen ? '✕ Cancelar' : '+ Novo'}
                       </button>
                     </div>
                     {novoClienteOpen ? (
@@ -1089,7 +1217,7 @@ export default function AppOS() {
                     <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:4}}>
                       <label style={{marginBottom:0}}>{t.veiculo}</label>
                       <button type="button" onClick={()=>{setNovoVeiculoOpen(o=>!o);setNovoClienteOpen(false);}} className="btn btn-primary btn-sm" style={{fontSize:12,fontWeight:700,padding:'4px 10px',lineHeight:1.4}}>
-                        {novoVeiculoOpen ? '? Cancelar' : '+ Novo'}
+                        {novoVeiculoOpen ? '✕ Cancelar' : '+ Novo'}
                       </button>
                     </div>
                     {novoVeiculoOpen ? (
@@ -1478,14 +1606,14 @@ export default function AppOS() {
                 {/* Histórico de pagamento */}
                 {viewPagamentos.length > 0 && (
                   <div style={{marginBottom:16}}>
-                    <div style={{fontSize:11,fontWeight:700,color:'var(--gray-400)',textTransform:'uppercase',letterSpacing:'.5px',marginBottom:8}}>?? Pagamento registrado</div>
+                    <div style={{fontSize:11,fontWeight:700,color:'var(--gray-400)',textTransform:'uppercase',letterSpacing:'.5px',marginBottom:8}}>💳 Pagamento registrado</div>
                     {viewPagamentos.map(pag => {
                       const formaLabel = {pix:'PIX',dinheiro:'Dinheiro',debito:'Débito',credito:'Crédito',boleto:'Boleto'}[pag.forma]||pag.forma;
                       return (
                         <div key={pag.id} style={{background:'var(--gray-50)',borderRadius:'var(--r-sm)',padding:'12px 14px',border:'1px solid var(--gray-200)',marginBottom:8}}>
                           <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:6}}>
                             <span style={{fontSize:13,fontWeight:700,color:'var(--gray-800)'}}>
-                              {pag.forma==='pix'?'??':pag.forma==='dinheiro'?'??':'??'} {formaLabel}
+                              {pag.forma==='pix'?'📱':pag.forma==='dinheiro'?'💵':'💳'} {formaLabel}
                               {pag.forma==='credito'&&pag.parcelas>1?` ${pag.parcelas}x`:''}
                               {pag.bandeira?` À ${pag.bandeira.charAt(0).toUpperCase()+pag.bandeira.slice(1)}`:''}
                             </span>
@@ -1519,6 +1647,14 @@ export default function AppOS() {
                   <button className="btn btn-outline" onClick={()=>setModal(null)}>Fechar</button>
                   <button className="btn btn-outline" onClick={()=>imprimir(viewing)}><IcoPrint /> Imprimir</button>
                   <button className="btn btn-outline" onClick={()=>enviarWhatsApp(viewing)}><IcoWhatsApp /> WhatsApp</button>
+                  {podeCompartilharArquivos() && (
+                    <button className="btn btn-outline" 
+                      disabled={!pdfProntoOS || pdfGerandoOS}
+                      title={pdfGerandoOS ? 'Preparando PDF...' : !pdfProntoOS ? 'PDF indisponível' : 'Compartilhar PDF via WhatsApp ou outro app'}
+                      onClick={compartilharPDFOS}>
+                      {pdfGerandoOS ? 'Preparando PDF...' : 'Enviar PDF'}
+                    </button>
+                  )}
                   <button className="btn btn-outline" title="Copiar link de acompanhamento para o cliente"
                     onClick={async()=>{
                       try {
@@ -1531,17 +1667,17 @@ export default function AppOS() {
                         }
                         const url = `${window.location.origin}/acompanhar/${token}`;
                         await navigator.clipboard?.writeText(url);
-                        showToast('?? Link copiado! Envie ao cliente.');
+                        showToast('🔗 Link copiado! Envie ao cliente.');
                       } catch { showToast('Erro ao gerar link','error'); }
                     }}>
-                    ?? Link cliente
+                    🔗 Link cliente
                   </button>
                   {viewing.status==='finalizado'&&!isFuncionario&&(
-                    <button className="btn btn-outline" onClick={()=>{setModal('comprovante');abrirComprovante(viewing.id);}}>?? Comprovante</button>
+                    <button className="btn btn-outline" onClick={()=>{setModal('comprovante');abrirComprovante(viewing.id);}}>📄 Comprovante</button>
                   )}
                   <button className="btn btn-primary" onClick={()=>openEdit(viewing)}><IcoEdit /> Editar</button>
                   {viewing.status==='em_andamento'&&<button className="btn btn-success" onClick={()=>finalizar(viewing.id)}>Finalizar</button>}
-                  {viewing.status==='finalizado'&&<button className="btn btn-outline" onClick={()=>reabrir(viewing.id)}>? Reabrir</button>}
+                  {viewing.status==='finalizado'&&<button className="btn btn-outline" onClick={()=>reabrir(viewing.id)}>↩ Reabrir</button>}
                 </div>
                 </>
                 )}
@@ -1564,7 +1700,7 @@ export default function AppOS() {
         <div className="modal-overlay open" style={{zIndex:400}}>
           <div className="modal" style={{maxWidth:560}}>
             <div className="modal-header">
-              <h2>?? Comprovante de Serviço</h2>
+              <h2>📄 Comprovante de Serviço</h2>
               <button className="modal-close" onClick={()=>{setModal(null);setComprovante(null);}}>✕</button>
             </div>
             <div className="modal-body">
@@ -1601,7 +1737,7 @@ export default function AppOS() {
                       return (
                         <div style={{marginTop:10,display:'flex',justifyContent:'space-between',alignItems:'center'}}>
                           <span style={{fontSize:12,color:'var(--gray-500)'}}>
-                            {garantiaDias > 0 ? `??? Garantia: ${garantiaDias} dias` : ''}
+                            {garantiaDias > 0 ? `🛡️ Garantia: ${garantiaDias} dias` : ''}
                           </span>
                           <span style={{fontFamily:'Poppins,sans-serif',fontSize:20,fontWeight:800,color:'var(--accent,#F97316)'}}>
                             {(() => { const v = total; return 'R$\u00a0' + v.toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,'.'); })()}
@@ -1615,7 +1751,7 @@ export default function AppOS() {
                   {!isFuncionario && !isMecanico && (
                     <details style={{marginBottom:16,background:'var(--gray-50)',borderRadius:'var(--r-sm,6px)',border:'1px solid var(--gray-200)'}}>
                       <summary style={{padding:'10px 14px',cursor:'pointer',fontSize:12,fontWeight:600,color:'var(--gray-700)',userSelect:'none'}}>
-                        ??? {comprovante.os.garantia_ativa ? 'Garantia configurada' : 'Informar garantia (opcional)'}
+                        🛡️ {comprovante.os.garantia_ativa ? 'Garantia configurada' : 'Informar garantia (opcional)'}
                       </summary>
                       {/* Toggle para ativar/desativar garantia */}
                       <div style={{padding:'8px 14px',borderBottom:'1px solid var(--gray-200)',display:'flex',alignItems:'center',gap:10}}>
@@ -1664,20 +1800,29 @@ export default function AppOS() {
                       <IcoPrint /> Visualizar / Imprimir
                     </button>
                     <button className="btn btn-outline" style={{display:'flex',alignItems:'center',justifyContent:'center',gap:6}} onClick={baixarComprovanteOSPDF}>
-                      ?? Baixar PDF
+                      📥 Baixar PDF
                     </button>
+                    {podeCompartilharArquivos() && (
+                      <button className="btn btn-outline" 
+                        style={{display:'flex',alignItems:'center',justifyContent:'center',gap:6}}
+                        disabled={!pdfProntoComprovante || pdfGerandoComprovante}
+                        title={pdfGerandoComprovante ? 'Preparando PDF...' : !pdfProntoComprovante ? 'PDF indisponível' : 'Compartilhar PDF via WhatsApp ou outro app'}
+                        onClick={compartilharPDFComprovante}>
+                        {pdfGerandoComprovante ? 'Preparando PDF...' : 'Enviar PDF'}
+                      </button>
+                    )}
                     <button className="btn btn-success" style={{display:'flex',alignItems:'center',justifyContent:'center',gap:6}} onClick={enviarComprovanteWhatsApp}
                       disabled={!comprovante.os.cliente_telefone}
                       title={!comprovante.os.cliente_telefone ? 'Cliente sem telefone cadastrado' : undefined}>
                       <IcoWhatsApp /> Enviar pelo WhatsApp
                     </button>
                     <button className="btn btn-primary" onClick={()=>{setModal(null);setComprovante(null);}}>
-                      ? Voltar para OS
+                      ✓ Voltar para OS
                     </button>
                   </div>
                   {!comprovante.os.cliente_telefone && (
                     <p style={{fontSize:11,color:'var(--gray-400)',textAlign:'center',marginTop:4}}>
-                      ?? WhatsApp indisponível — cliente sem telefone cadastrado
+                      ⚠️ WhatsApp indisponível — cliente sem telefone cadastrado
                     </p>
                   )}
                   <p style={{fontSize:11,color:'var(--gray-400)',textAlign:'center',marginTop:8,fontStyle:'italic'}}>
@@ -1686,7 +1831,7 @@ export default function AppOS() {
                 </>
               ) : (
                 <div style={{textAlign:'center',padding:'40px 0',color:'var(--gray-400)'}}>
-                  <div style={{fontSize:32,marginBottom:12}}>??</div>
+                  <div style={{fontSize:32,marginBottom:12}}>⚠️</div>
                   <div style={{fontSize:14}}>Não foi possível carregar o comprovante.</div>
                   <button className="btn btn-outline" style={{marginTop:12}} onClick={()=>{setModal(null);setComprovante(null);}}>Fechar</button>
                 </div>
@@ -1713,7 +1858,7 @@ export default function AppOS() {
                 </div>
                 {repassarTaxaOs && (pagForm.forma==='credito'||pagForm.forma==='debito') && taxaValor > 0 && (
                   <div style={{background:'#fff7ed',border:'1px solid rgba(249,115,22,.3)',borderRadius:'var(--r-sm)',padding:'10px 14px',marginBottom:16,fontSize:12,color:'#c05c0a',fontWeight:600}}>
-                    ? Taxa repassada ao cliente — o total cobrado será {fmt.currency(totalComTaxa)}
+                    ⚡ Taxa repassada ao cliente — o total cobrado será {fmt.currency(totalComTaxa)}
                   </div>
                 )}
 
@@ -1889,8 +2034,8 @@ export default function AppOS() {
                     </div>
                     <div style={{fontSize:12,color:'var(--gray-500)',marginTop:8}}>
                       {pagForm.boleto_recebido_em
-                        ? '? Boleto será registrado como recebido.'
-                        : '? Boleto ficará pendente até a confirmação do recebimento.'}
+                        ? '✓ Boleto será registrado como recebido.'
+                        : '⏳ Boleto ficará pendente até a confirmação do recebimento.'}
                     </div>
                   </div>
                 )}
@@ -2010,7 +2155,7 @@ export default function AppOS() {
                 <div className="form-actions">
                   <button type="button" className="btn btn-outline" onClick={()=>setModal(null)}>Cancelar</button>
                   <button type="submit" className="btn btn-primary" disabled={rapidaSaving}>
-                    {rapidaSaving ? 'Criandoà' : '? Criar OS'}
+                    {rapidaSaving ? 'Criando…' : '⚡ Criar OS'}
                   </button>
                 </div>
               </form>

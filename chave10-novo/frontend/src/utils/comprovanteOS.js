@@ -444,10 +444,41 @@ export function montarMsgWhatsApp(os, oficina, pagamentos = []) {
 }
 
 /**
- * Carrega jsPDF via CDN (mesmo padrão do pdfExporter.js existente).
+ * Carrega html2canvas via CDN (necessário para jsPDF.html()).
+ * Segue o mesmo padrão de ensureJsPDF para evitar duplicação.
+ *
+ * @returns {Promise<function>} window.html2canvas
+ * @throws {Error} Se o carregamento falhar
  */
-async function ensureJsPDF() {
+export async function ensureHtml2Canvas() {
+  if (window.html2canvas) return window.html2canvas;
+  return new Promise((resolve, reject) => {
+    // Evita duplicar script se já estiver sendo carregado
+    const existing = document.getElementById('c10-html2canvas-script');
+    if (existing) {
+      existing.addEventListener('load', () => window.html2canvas ? resolve(window.html2canvas) : reject(new Error('html2canvas não carregou')));
+      return;
+    }
+    const script = document.createElement('script');
+    script.id  = 'c10-html2canvas-script';
+    script.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js';
+    script.onload = () => window.html2canvas ? resolve(window.html2canvas) : reject(new Error('html2canvas não carregou'));
+    script.onerror = () => reject(new Error('Falha ao carregar html2canvas do CDN'));
+    document.head.appendChild(script);
+  });
+}
+
+/**
+ * Carrega jsPDF via CDN (mesmo padrão do pdfExporter.js existente).
+ * EXPORTADA para reutilização em pdfShare.js
+ * Garante que html2canvas está disponível antes (necessário para jsPDF.html()).
+ */
+export async function ensureJsPDF() {
+  // Carrega html2canvas primeiro (dependência de jsPDF.html)
+  await ensureHtml2Canvas();
+  
   if (window.jspdf) return window.jspdf.jsPDF;
+  
   return new Promise((resolve, reject) => {
     // Evita duplicar script se já estiver sendo carregado
     const existing = document.getElementById('c10-jspdf-script');
@@ -511,4 +542,24 @@ export async function downloadComprovanteOSPDF(os, oficina, pagamentos = []) {
     if (c) { try { document.body.removeChild(c); } catch { /* ok */ } }
     return { success: false, error: err.message || 'Erro ao gerar PDF' };
   }
+}
+
+/**
+ * Gera PDF do comprovante e retorna como Blob para compartilhamento.
+ * Reutiliza a mesma lógica de gerarComprovanteHTML e htmlParaPDFBlob.
+ *
+ * @param {object} os
+ * @param {object} oficina
+ * @param {Array}  pagamentos
+ * @returns {Promise<{blob, filename}>}
+ */
+export async function gerarComprovanteOSPDFBlob(os, oficina, pagamentos = []) {
+  const { htmlParaPDFBlob } = await import('./pdfShare');
+  const html = gerarComprovanteHTML(os, oficina, pagamentos);
+  const osNum = os.numero || String(os.id).padStart(4, '0');
+  const dataStr = (os.data || new Date().toISOString().split('T')[0]).replace(/-/g, '');
+  const filename = `comprovante-os-${osNum}-${dataStr}.pdf`;
+
+  const blob = await htmlParaPDFBlob(html, { widthPx: 760 });
+  return { blob, filename };
 }

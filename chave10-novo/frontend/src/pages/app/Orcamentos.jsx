@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../api';
 import { useSegmento, getTermosSegmento } from '../../hooks/useSegmento';
 import { IcoView, IcoEdit, IcoTrash, IcoPrint } from '../../components/ActionIcons';
 import FotoUploader from '../../components/FotoUploader';
 import { printHTML } from '../../utils/printHTML';
+import { htmlParaPDFBlob, podeCompartilharArquivos, compartilharPDF } from '../../utils/pdfShare';
 
 const fmt = {
   currency: v => 'R$ ' + parseFloat(v||0).toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,'.'),
@@ -169,6 +170,9 @@ export default function AppOrcamentos() {
   const [novoVeiculoOpen, setNovoVeiculoOpen] = useState(false);
   const [novoVeiculoForm, setNovoVeiculoForm] = useState({ marca:'', modelo:'', placa:'', ano:'', km:'' });
   const [novoVeiculoSaving, setNovoVeiculoSaving] = useState(false);
+  const [pdfProntoOrcamento, setPdfProntoOrcamento] = useState(null); // { blob, filename, orc, clientes, veiculos, oficina, t } | null
+  const [pdfGerandoOrcamento, setPdfGerandoOrcamento] = useState(false);
+  const pdfGenRefOrcamento = useRef(null); // proteção contra resposta atrasada
 
   function openView(orc) {
     setViewing(orc);
@@ -461,6 +465,70 @@ export default function AppOrcamentos() {
       showToast(err.error || 'Erro ao gerar link de aprovação', 'error');
     }
   }
+
+  /**
+   * Gera PDF em background para o orçamento.
+   * Atualiza pdfProntoOrcamento quando estiver pronto.
+   */
+  async function gerarPDFOrcamento(orc, genId) {
+    if (!orc?.id) return;
+    setPdfGerandoOrcamento(true);
+    try {
+      const oficina = (() => { try { return JSON.parse(localStorage.getItem('c10_oficina'))||{}; } catch { return {}; } })();
+      const html = gerarHTMLOrcamento(orc, clientes, veiculos, oficina, t);
+      const numero = orc.numero || String(orc.id).padStart(4, '0');
+      const dataStr = (orc.data || new Date().toISOString().split('T')[0]).replace(/-/g, '');
+      const filename = `orcamento-${numero}-${dataStr}.pdf`;
+      const blob = await htmlParaPDFBlob(html, { widthPx: 760 });
+      // Ignora se o orçamento mudou enquanto estava gerando
+      if (pdfGenRefOrcamento.current !== genId) return;
+      setPdfProntoOrcamento({ blob, filename });
+    } catch (err) {
+      console.error('[PDF Orçamento] Erro:', err);
+      setPdfProntoOrcamento(null);
+    } finally {
+      if (pdfGenRefOrcamento.current === genId) setPdfGerandoOrcamento(false);
+    }
+  }
+
+  /**
+   * Compartilha PDF via navigator.share (mobile + PWA).
+   */
+  async function compartilharPDFOrcamento() {
+    if (!pdfProntoOrcamento || !viewing) return;
+    if (!podeCompartilharArquivos()) {
+      showToast('Não foi possível compartilhar o arquivo neste aparelho.', 'error');
+      return;
+    }
+    const nomeCliente = viewing?.cliente_nome?.split(' ')[0] || 'Cliente';
+    const numero = viewing?.numero || viewing?.id;
+    const titulo = `Orçamento #${numero}`;
+    const texto = `Olá, ${nomeCliente}! Segue o orçamento para sua análise.`;
+    const result = await compartilharPDF({ blob: pdfProntoOrcamento.blob, filename: pdfProntoOrcamento.filename, titulo, texto });
+    if (result.fallback) {
+      showToast('Não foi possível compartilhar o arquivo neste aparelho.', 'error');
+    }
+  }
+
+  /**
+   * Quando abre o modal de visualização do orçamento, gera PDF em background.
+   */
+  useEffect(() => {
+    if (modal === 'ver' && viewing?.id && podeCompartilharArquivos()) {
+      setPdfProntoOrcamento(null);
+      const genId = Date.now();
+      pdfGenRefOrcamento.current = genId;
+      
+      const timeoutId = setTimeout(() => {
+        gerarPDFOrcamento(viewing, genId);
+      }, 600);
+      
+      return () => {
+        clearTimeout(timeoutId);
+        pdfGenRefOrcamento.current = null;
+      };
+    }
+  }, [modal, viewing?.id]);
 
   const veiculosFiltrados = form.cliente_id ? veiculos.filter(v=>String(v.cliente_id)===String(form.cliente_id)) : veiculos;
   const listaFiltrada = lista.filter(o => {
@@ -934,7 +1002,15 @@ export default function AppOrcamentos() {
                 <div className="os-view-actions">
                   <button className="btn btn-outline" onClick={()=>setModal(null)}>Fechar</button>
                   <button className="btn btn-outline" onClick={()=>imprimir(viewing)}><IcoPrint /> Imprimir</button>
-                  <button className="btn btn-outline" style={{background:'#25D366',color:'#fff',borderColor:'#25D366'}} onClick={()=>enviarLinkAprovacao(viewing)}>📱 Enviar PDF</button>
+                  {podeCompartilharArquivos() && (
+                    <button className="btn btn-outline" 
+                      disabled={!pdfProntoOrcamento || pdfGerandoOrcamento}
+                      title={pdfGerandoOrcamento ? 'Preparando PDF...' : !pdfProntoOrcamento ? 'PDF indisponível' : 'Compartilhar PDF via WhatsApp ou outro app'}
+                      onClick={compartilharPDFOrcamento}>
+                      {pdfGerandoOrcamento ? 'Preparando PDF...' : 'Enviar PDF'}
+                    </button>
+                  )}
+                  <button className="btn btn-outline" style={{background:'#25D366',color:'#fff',borderColor:'#25D366'}} onClick={()=>enviarLinkAprovacao(viewing)}>📱 Enviar link de aprovação</button>
                   <button className="btn btn-primary" onClick={()=>openEdit(viewing)}><IcoEdit /> Editar</button>
                   {viewing.status==='pendente'&&<button className="btn btn-success" onClick={()=>setStatus(viewing.id,'aprovado')}>Aprovar</button>}
                   {viewing.status==='pendente'&&<button className="btn btn-outline" style={{color:'var(--danger)',borderColor:'var(--danger)'}} onClick={()=>setStatus(viewing.id,'rejeitado')}>Rejeitar</button>}
