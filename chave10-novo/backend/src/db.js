@@ -479,6 +479,11 @@ async function initDB(retries = 3, delayMs = 5000) {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `).catch(() => {});
+  
+  // ── Coluna de origem do cadastro (email vs Google) ────────
+  await pool.query(`
+    ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS origem_cadastro TEXT;
+  `).catch(() => {});
   await pool.query(`CREATE INDEX IF NOT EXISTS idx_notif_oficina ON notificacoes(oficina_id, lido, created_at DESC)`).catch(() => {});
   await pool.query(`ALTER TABLE oficinas ADD COLUMN IF NOT EXISTS logo TEXT;`).catch(() => {});
   await pool.query(`ALTER TABLE oficinas ADD COLUMN IF NOT EXISTS endereco TEXT;`).catch(() => {});

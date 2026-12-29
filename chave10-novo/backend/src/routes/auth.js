@@ -192,7 +192,12 @@ router.post('/google', googleAuthLimiter, async (req, res) => {
 
   try {
     const ticket = await googleClient.verifyIdToken({ idToken: credential, audience: process.env.GOOGLE_CLIENT_ID });
-    const { email, name: nome } = ticket.getPayload();
+    const payload = ticket.getPayload();
+    const { email, name: nome, email_verified } = payload;
+
+    if (!email_verified) {
+      return res.status(400).json({ error: 'Email não verificado no Google' });
+    }
 
     const usuario = await queryOne('SELECT * FROM usuarios WHERE email=$1 AND ativo=1', [email]);
 
@@ -200,17 +205,17 @@ router.post('/google', googleAuthLimiter, async (req, res) => {
     if (!usuario) {
       const hash = bcrypt.hashSync(require('crypto').randomBytes(32).toString('hex'), 10);
       const r = await queryOne(
-        "INSERT INTO usuarios(oficina_id, nome, email, senha_hash, perfil, ativo) VALUES(NULL, $1, $2, $3, 'admin_oficina', 1) RETURNING id",
+        "INSERT INTO usuarios(oficina_id, nome, email, senha_hash, perfil, ativo, origem_cadastro) VALUES(NULL, $1, $2, $3, 'admin_oficina', 1, 'google') RETURNING id",
         [nome, email, hash]
       );
       const token = jwt.sign({ id: r.id, perfil: 'admin_oficina', oficina_id: null, nome }, SECRET, { expiresIn: '30d' });
-      return res.status(201).json({ token, needsOficina: true });
+      return res.status(201).json({ token, needsOficina: true, origem_cadastro: 'google' });
     }
 
     // Usu�rio existe mas sem oficina
     if (!usuario.oficina_id) {
       const token = jwt.sign({ id: usuario.id, perfil: 'admin_oficina', oficina_id: null, nome: usuario.nome }, SECRET, { expiresIn: '30d' });
-      return res.json({ token, needsOficina: true });
+      return res.json({ token, needsOficina: true, origem_cadastro: usuario.origem_cadastro });
     }
 
     // Usu�rio com oficina � verifica status da assinatura
@@ -219,7 +224,7 @@ router.post('/google', googleAuthLimiter, async (req, res) => {
       // Oficina foi deletada � limpa o v�nculo e pede nova oficina
       await run('UPDATE usuarios SET oficina_id=NULL WHERE id=$1', [usuario.id]);
       const token = jwt.sign({ id: usuario.id, perfil: 'admin_oficina', oficina_id: null, nome: usuario.nome }, SECRET, { expiresIn: '30d' });
-      return res.json({ token, needsOficina: true });
+      return res.json({ token, needsOficina: true, origem_cadastro: usuario.origem_cadastro });
     }
     if (oficina.status_assinatura === 'blocked') return res.status(403).json({ error: 'blocked' });
     if (oficina.status_assinatura === 'overdue')  return res.status(403).json({ error: 'overdue' });
@@ -263,7 +268,12 @@ router.post('/google-register', googleAuthLimiter, registerLimiter, async (req, 
 
   try {
     const ticket = await googleClient.verifyIdToken({ idToken: credential, audience: process.env.GOOGLE_CLIENT_ID });
-    const { email, name: nome } = ticket.getPayload();
+    const payload = ticket.getPayload();
+    const { email, name: nome, email_verified } = payload;
+
+    if (!email_verified) {
+      return res.status(400).json({ error: 'Email não verificado no Google' });
+    }
 
     // Verifica se j� existe
     const existe = await queryOne('SELECT * FROM usuarios WHERE email=$1 AND ativo=1', [email]);
@@ -275,7 +285,7 @@ router.post('/google-register', googleAuthLimiter, registerLimiter, async (req, 
           // Oficina deletada � limpa v�nculo e pede nova oficina
           await run('UPDATE usuarios SET oficina_id=NULL WHERE id=$1', [existe.id]);
           const token = jwt.sign({ id: existe.id, perfil: 'admin_oficina', oficina_id: null, nome: existe.nome }, SECRET, { expiresIn: '30d' });
-          return res.json({ token, needsOficina: true });
+          return res.json({ token, needsOficina: true, origem_cadastro: existe.origem_cadastro });
         }
         if (oficina.status_assinatura === 'blocked') return res.status(403).json({ error: 'blocked' });
         if (oficina.status_assinatura === 'overdue')  return res.status(403).json({ error: 'overdue' });
@@ -285,17 +295,17 @@ router.post('/google-register', googleAuthLimiter, registerLimiter, async (req, 
       }
       // Tem conta mas sem oficina
       const token = jwt.sign({ id: existe.id, perfil: 'admin_oficina', oficina_id: null, nome: existe.nome }, SECRET, { expiresIn: '30d' });
-      return res.json({ token, needsOficina: true });
+      return res.json({ token, needsOficina: true, origem_cadastro: existe.origem_cadastro });
     }
 
     // Cria novo usu�rio sem oficina � senha aleat�ria (login s� via Google)
     const hash = bcrypt.hashSync(require('crypto').randomBytes(32).toString('hex'), 10);
     const r = await queryOne(
-      "INSERT INTO usuarios(oficina_id, nome, email, senha_hash, perfil, ativo) VALUES(NULL, $1, $2, $3, 'admin_oficina', 1) RETURNING id",
+      "INSERT INTO usuarios(oficina_id, nome, email, senha_hash, perfil, ativo, origem_cadastro) VALUES(NULL, $1, $2, $3, 'admin_oficina', 1, 'google') RETURNING id",
       [nome, email, hash]
     );
     const token = jwt.sign({ id: r.id, perfil: 'admin_oficina', oficina_id: null, nome }, SECRET, { expiresIn: '30d' });
-    res.status(201).json({ token, needsOficina: true });
+    res.status(201).json({ token, needsOficina: true, origem_cadastro: 'google' });
   } catch (err) {
     log.error('auth_google_register', err);
     res.status(500).json({ error: 'Erro ao cadastrar com Google' });
@@ -350,6 +360,19 @@ router.post('/complete-oficina', sensitiveOpsLimiter, authMiddleware, validateLo
     if (!usuario)           return res.status(404).json({ error: 'Usu�rio n�o encontrado' });
     if (usuario.oficina_id) return res.status(409).json({ error: 'Oficina j� cadastrada' });
 
+    // Valida senha se usu�rio veio do Google
+    let senhaHash = null;
+    if (usuario.origem_cadastro === 'google' && !usuario.oficina_id) {
+      const senhaRaw = req.body?.senha;
+      if (!senhaRaw || typeof senhaRaw !== 'string' || senhaRaw.length < 6) {
+        return res.status(400).json({ error: 'Senha deve ter no mínimo 6 caracteres' });
+      }
+      if (senhaRaw.length > 128) {
+        return res.status(400).json({ error: 'Senha muito longa (máximo 128 caracteres)' });
+      }
+      senhaHash = bcrypt.hashSync(senhaRaw, 10);
+    }
+
     const vencimento = new Date();
     vencimento.setDate(vencimento.getDate() + 7);
     const dataVenc = vencimento.toISOString().split('T')[0];
@@ -359,7 +382,7 @@ router.post('/complete-oficina', sensitiveOpsLimiter, authMiddleware, validateLo
       [nome_oficina, usuario.nome, telefone, usuario.email, dataVenc, cnpj_cpf, logo, endereco, segmento]
     );
 
-    await run('UPDATE usuarios SET oficina_id=$1 WHERE id=$2', [oficina.id, req.user.id]);
+    await run('UPDATE usuarios SET oficina_id=$1, senha_hash=COALESCE($3, senha_hash) WHERE id=$2', [oficina.id, req.user.id, senhaHash]);
 
     // ── Rastreamento de indicação ──────────────────────────────
     // Se veio um código de indicação válido, vincula a nova oficina ao indicador.

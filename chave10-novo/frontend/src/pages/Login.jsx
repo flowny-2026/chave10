@@ -92,7 +92,7 @@ export default function Login() {
     setLoading(true);
     try {
       const result = await api.auth.googleLogin(credential);
-      if (result.needsOficina) { saveToken(result.token); localStorage.setItem('c10_token_temp', result.token); navigate('/cadastro?step=2'); return; }
+      if (result.needsOficina) { saveToken(result.token); localStorage.setItem('c10_token_temp', result.token); localStorage.setItem('c10_origem_cadastro', result.origem_cadastro || ''); navigate('/cadastro?step=2'); return; }
       afterLogin(result.token, result.usuario);
     } catch (err) {
       setLoading(false);

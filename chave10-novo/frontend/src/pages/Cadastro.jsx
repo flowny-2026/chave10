@@ -50,6 +50,7 @@ export default function Cadastro() {
   const [step, setStep] = useState(1);
   const [erro, setErro] = useState('');
   const [tempToken, setTempToken] = useState(null);
+  const [origemCadastro, setOrigemCadastro] = useState(null);
   const navigate = useNavigate();
 
   const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
@@ -59,7 +60,8 @@ export default function Cadastro() {
   useEffect(() => {
     if (searchParams.get('step') === '2') {
       const token = localStorage.getItem('c10_token_temp');
-      if (token) { setTempToken(token); localStorage.removeItem('c10_token_temp'); setStep(2); }
+      const origem = localStorage.getItem('c10_origem_cadastro');
+      if (token) { setTempToken(token); localStorage.removeItem('c10_token_temp'); setOrigemCadastro(origem || null); localStorage.removeItem('c10_origem_cadastro'); setStep(2); }
     }
   }, []);
 
@@ -89,19 +91,33 @@ export default function Cadastro() {
   );
 
   const formOficina = useForm(
-    { nome_oficina: '', cnpj_cpf: '', telefone: '', endereco: '', logo: '', segmento: 'carro' },
+    { nome_oficina: '', cnpj_cpf: '', telefone: '', endereco: '', logo: '', segmento: 'carro', senha: '', confirmarSenha: '' },
     async (values) => {
       setErro('');
       // Inclui o código de indicação se existir no sessionStorage
       const refCode = sessionStorage.getItem('c10_ref') || undefined;
-      const payload = refCode ? { ...values, codigo_indicacao: refCode } : values;
+      const payload = { nome_oficina: values.nome_oficina, cnpj_cpf: values.cnpj_cpf, telefone: values.telefone, endereco: values.endereco, logo: values.logo, segmento: values.segmento };
+      if (origemCadastro === 'google') payload.senha = values.senha;
+      if (refCode) payload.codigo_indicacao = refCode;
       const { token, usuario } = await api.auth.completeOficina(tempToken, payload);
       saveToken(token);
       saveUser(usuario);
       sessionStorage.removeItem('c10_ref'); // limpa após uso
+      localStorage.removeItem('c10_origem_cadastro'); // por garantia
       navigate('/app/dashboard');
     },
-    { nome_oficina: [validateRequired], telefone: [validatePhone] }
+    { 
+      nome_oficina: [validateRequired], 
+      telefone: [validatePhone],
+      ...(origemCadastro === 'google' && {
+        senha: [(v) => validatePassword(v, 6)],
+        confirmarSenha: [(v) => {
+          if (!v) return 'Confirmação de senha é obrigatória';
+          if (v !== formOficina.values.senha) return 'As senhas não coincidem';
+          return null;
+        }]
+      })
+    }
   );
 
   async function handleCadastroSubmit(e) {
@@ -117,9 +133,17 @@ export default function Cadastro() {
   async function handleGoogleSuccess({ credential }) {
     setErro('');
     try {
-      const { token, needsOficina, usuario } = await api.auth.googleRegister(credential);
-      if (needsOficina) { setTempToken(token); setStep(2); }
-      else { saveToken(token); if (usuario) saveUser(usuario); navigate('/app/dashboard'); }
+      const { token, needsOficina, usuario, origem_cadastro } = await api.auth.googleRegister(credential);
+      if (needsOficina) { 
+        setTempToken(token); 
+        setOrigemCadastro(origem_cadastro || null);
+        setStep(2); 
+      }
+      else { 
+        saveToken(token); 
+        if (usuario) saveUser(usuario); 
+        navigate('/app/dashboard'); 
+      }
     } catch (err) { setErro(err.error || 'Erro ao cadastrar com Google'); }
   }
 
@@ -193,6 +217,26 @@ export default function Cadastro() {
                 <FormInput label="CNPJ ou CPF" name="cnpj_cpf" value={formOficina.values.cnpj_cpf} error={formOficina.errors.cnpj_cpf} touched={formOficina.touched.cnpj_cpf} onChange={formOficina.handleChange} onBlur={formOficina.handleBlur} placeholder="00.000.000/0000-00" mask={maskDocumento} />
                 <FormInput label="Telefone" name="telefone" value={formOficina.values.telefone} error={formOficina.errors.telefone} touched={formOficina.touched.telefone} onChange={formOficina.handleChange} onBlur={formOficina.handleBlur} placeholder="(00) 00000-0000" mask={maskPhone} required />
                 <CepInput value={formOficina.values.endereco} onChange={v => formOficina.handleChange({ target: { name: 'endereco', value: v } })} />
+
+                {origemCadastro === 'google' && (
+                  <>
+                    <div style={{
+                      background: '#fef3c7',
+                      border: '1px solid #fcd34d',
+                      padding: 12,
+                      borderRadius: 8,
+                      marginTop: 16,
+                      marginBottom: 16,
+                      fontSize: 13,
+                      color: '#78350f'
+                    }}>
+                      <strong>Crie uma senha</strong> para também poder entrar com e-mail e senha, além do Google.
+                    </div>
+                    <FormInput label="Senha" name="senha" type="password" value={formOficina.values.senha} error={formOficina.errors.senha} touched={formOficina.touched.senha} onChange={formOficina.handleChange} onBlur={formOficina.handleBlur} placeholder="Mínimo 6 caracteres" required />
+                    {formOficina.values.senha && <PasswordStrength senha={formOficina.values.senha} />}
+                    <FormInput label="Confirmar senha" name="confirmarSenha" type="password" value={formOficina.values.confirmarSenha} error={formOficina.errors.confirmarSenha} touched={formOficina.touched.confirmarSenha} onChange={formOficina.handleChange} onBlur={formOficina.handleBlur} placeholder="Digite a senha novamente" required />
+                  </>
+                )}
 
                 {/* ── Segmento do negócio ── */}
                 <div style={{ marginTop: 8, marginBottom: 8 }}>
