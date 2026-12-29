@@ -78,7 +78,7 @@ router.get('/:id/fotos', validateId, checkOwns('checklist_os'), async (req, res)
 
     // Lista fotos
     const fotos = await query(
-      `SELECT id, item_key, foto_tipo, storage_path, mime_type, tamanho_bytes, visivel_cliente, criado_por, criado_em
+      `SELECT id, item_key, foto_tipo, storage_path, mime_type, tamanho_bytes, visivel_cliente, criado_por, criado_em, descricao
        FROM checklist_fotos
        WHERE checklist_os_id=$1 AND oficina_id=$2
        ORDER BY criado_em DESC`,
@@ -102,6 +102,7 @@ router.get('/:id/fotos', validateId, checkOwns('checklist_os'), async (req, res)
       visivel_cliente: f.visivel_cliente,
       criado_por: f.criado_por,
       criado_em: f.criado_em,
+      descricao: f.descricao,
     }));
 
     res.json({ fotos: fotosComUrls, total: fotosComUrls.length });
@@ -127,7 +128,7 @@ router.get('/:id/fotos/:itemKey', validateId, checkOwns('checklist_os'), async (
     }
 
     const fotos = await query(
-      `SELECT id, item_key, foto_tipo, storage_path, mime_type, tamanho_bytes, visivel_cliente, criado_em
+      `SELECT id, item_key, foto_tipo, storage_path, mime_type, tamanho_bytes, visivel_cliente, criado_em, descricao
        FROM checklist_fotos
        WHERE checklist_os_id=$1 AND item_key=$2 AND oficina_id=$3
        ORDER BY criado_em DESC`,
@@ -148,6 +149,7 @@ router.get('/:id/fotos/:itemKey', validateId, checkOwns('checklist_os'), async (
       tamanho_bytes: f.tamanho_bytes,
       visivel_cliente: f.visivel_cliente,
       criado_em: f.criado_em,
+      descricao: f.descricao,
     }));
 
     res.json({ fotos: fotosComUrls, total: fotosComUrls.length });
