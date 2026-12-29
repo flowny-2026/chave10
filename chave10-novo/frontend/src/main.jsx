@@ -12,11 +12,13 @@ initErrorMonitor();
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
 
 // ═══════════════════════════════════════════════════════════════════════════════
-// 🚨 TRAVA: Em modo DEV, a API_URL não pode ser de produção
+// 🚨 TRAVA: Em modo DEV, a API_URL não pode ser de produção (a menos que liberada)
 // ═══════════════════════════════════════════════════════════════════════════════
 if (import.meta.env.DEV) {
   const apiUrl = import.meta.env.VITE_API_URL || 'http://localhost:3001/api';
-  if (apiUrl.includes('onrender.com') || apiUrl.includes('vercel.app')) {
+  const allowProdApi = import.meta.env.VITE_ALLOW_PROD_API === 'true';
+  
+  if ((apiUrl.includes('onrender.com') || apiUrl.includes('vercel.app')) && !allowProdApi) {
     const errorMsg = `
 ❌ ERRO DE CONFIGURAÇÃO EM DEV
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -36,6 +38,12 @@ Este app NÃO será carregado até corrigir.
     console.error(errorMsg);
     document.body.innerHTML = `<pre style="color: red; font-family: monospace; white-space: pre-wrap; padding: 20px; background: #1a1a1a; line-height: 1.6">${errorMsg}</pre>`;
     throw new Error('DEV mode pointing to PRODUCTION API — stopped');
+  }
+  
+  // Se VITE_ALLOW_PROD_API está liberado, avisar
+  if (allowProdApi && (apiUrl.includes('onrender.com') || apiUrl.includes('vercel.app'))) {
+    console.warn('⚠️ LOCAL → PRODUÇÃO: ações aqui gravam dados reais');
+    document.title = '[PROD] ' + document.title;
   }
 }
 
