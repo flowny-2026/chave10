@@ -198,7 +198,7 @@ export default function RedefinirSenha() {
                       color: 'var(--gray-400)'
                     }}
                   >
-                    {mostrarSenhas ? '🙈' : '👁️'}
+                    {mostrarSenhas ? '◉' : '○'}
                   </button>
                 </div>
                 <small style={{ 
